@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { OpeningEdges } from '../../src/types/geometry';
-import { openingEdges, openingFitProblem, openingPlacement, openingsOverlap, wallSpan } from '../../src/geometry/walls';
+import {
+  openingEdges, openingFitProblem, openingHeightProblem, openingPlacement, openingsOverlap, wallSpan
+} from '../../src/geometry/walls';
 
 describe('openingEdges', () => {
   it('clamps the opening top to the wall height when the portal is taller than the wall', () => {
@@ -43,6 +45,33 @@ describe('openingFitProblem', () => {
   ])('reports $case', ({ length, width, problem }) => {
     // Act
     const result = openingFitProblem(spanOfLength(length), width);
+
+    // Assert
+    expect(result).toBe(problem);
+  });
+});
+
+describe('openingHeightProblem', () => {
+  // A 1 m wide opening on a 5 m wall, 2 m high at its start and rising to riseTo at its end.
+  const edgesOf = ({ floorHeight, height = 1, riseTo = 2 }: { floorHeight: number; height?: number; riseTo?: number }) => {
+    const span = wallSpan(new THREE.Vector3(0, 0, 0), new THREE.Vector3(5, 0, 0), { start: 2, end: riseTo });
+    return openingEdges({ span, openingX: 2.5, portal: { width: 1, height, floorHeight } });
+  };
+
+  it.each([
+    { case: 'a sill above the wall top', edges: edgesOf({ floorHeight: 2.5 }), problem: 'has no height below its wall\'s top' },
+    { case: 'a sill at the wall top', edges: edgesOf({ floorHeight: 2 }), problem: 'has no height below its wall\'s top' },
+    { case: 'an opening of no height', edges: edgesOf({ floorHeight: 0, height: 0 }), problem: 'has no height below its wall\'s top' },
+    {
+      case: 'a sill above the wall top at one edge of a sloped ceiling',
+      // The ceiling is 2.08 m over the opening's left edge and 2.12 m over its right
+      edges: edgesOf({ floorHeight: 2.1, riseTo: 2.2 }),
+      problem: 'has no height below its wall\'s top'
+    },
+    { case: 'a window below the wall top', edges: edgesOf({ floorHeight: 1 }), problem: null }
+  ])('reports $case', ({ edges, problem }) => {
+    // Act
+    const result = openingHeightProblem(edges);
 
     // Assert
     expect(result).toBe(problem);

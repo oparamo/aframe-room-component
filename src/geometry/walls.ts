@@ -84,6 +84,14 @@ const openingFitProblem = (span: WallSpan, width: number) => {
   return null;
 };
 
+// Why the placed opening can't be cut, or null when it can. An opening whose top, clamped to the wall's,
+// is less than a HAIR above its bottom at either edge would cut a hole above the wall or none at all.
+const openingHeightProblem = ({ left, right }: OpeningEdges) => {
+  const clearance = Math.min(left.topY - left.bottomY, right.topY - right.bottomY);
+  if (clearance < HAIR) return 'has no height below its wall\'s top';
+  return null;
+};
+
 // The opening's extent on its wall, from its lower bottom corner to its higher top one.
 const openingBounds = ({ left, right }: OpeningEdges) => ({
   minX: left.ptX,
@@ -134,6 +142,7 @@ export {
   isClockwise,
   openingEdges,
   openingFitProblem,
+  openingHeightProblem,
   openingPlacement,
   openingsOverlap,
   rectangleCorners,

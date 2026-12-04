@@ -281,16 +281,18 @@ describe('room-building system', () => {
   });
 
   describe('removeOpening', () => {
-    it('forgets the opening\'s corners and queues its portal', () => {
+    it('forgets the opening\'s corners and problem and queues its portal', () => {
       // Arrange
       const { system, near, portal } = makeLinkedPair();
       system.state.cornersOf.set(near.openingEl, makeOpeningCorners({ x: 0, width: 1, height: 2 }));
+      system.state.problemOf.set(near.openingEl, 'is wider than its wall');
 
       // Act
       system.removeOpening(near.openingEl);
 
       // Assert
       expect(system.state.cornersOf.has(near.openingEl)).toBe(false);
+      expect(system.state.problemOf.has(near.openingEl)).toBe(false);
       expect(system.dirtyPortals.has(portal)).toBe(true);
     });
 

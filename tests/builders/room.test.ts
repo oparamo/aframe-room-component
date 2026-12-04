@@ -198,6 +198,21 @@ describe('buildRoom', () => {
       expect(triangleCount(room)).toBe(2);
     });
 
+    it('leaves a window whose sill is above its wall top solid and records why', () => {
+      // Arrange: the walls are 3 m high
+      const openingEl = makeOpening();
+      const room = makeRoomWithOpenings([openingEl]);
+      const state = makeBuildState({ links: [[openingEl, makePortal({ at: { x: 2.5 }, floorHeight: 3.5 })]] });
+
+      // Act
+      buildRoom(room, state);
+
+      // Assert
+      expect(state.cornersOf.has(openingEl)).toBe(false);
+      expect(state.problemOf.get(openingEl)).toBe('has no height below its wall\'s top');
+      expect(triangleCount(room)).toBe(2);
+    });
+
     it('skips the later of two overlapping openings in markup', () => {
       // Arrange
       const [first, second] = [makeOpening(), makeOpening()];

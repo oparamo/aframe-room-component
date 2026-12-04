@@ -3,8 +3,8 @@ import type { BuildingEl, BuildState, OpeningEl, PortalEl, RoomEl, WallEl } from
 import type { OpeningCorners, OpeningEdges, WallSpan } from '../types/geometry';
 import { capGeometry } from '../geometry/caps';
 import {
-  holePath, isClockwise, openingEdges, openingFitProblem, openingPlacement, openingsOverlap, rectangleCorners,
-  wallAngle, wallGeometry, wallSpan
+  holePath, isClockwise, openingEdges, openingFitProblem, openingHeightProblem, openingPlacement, openingsOverlap,
+  rectangleCorners, wallAngle, wallGeometry, wallSpan
 } from '../geometry/walls';
 import { assertDefined } from '../utils/assert';
 import { applyMesh } from './helpers/mesh';
@@ -73,6 +73,14 @@ const partnerHasProblem = (openingEl: OpeningEl, { portalOf, problemOf }: BuildS
   return partnerEl !== null && problemOf.has(partnerEl);
 };
 
+// Why the placed opening can't be cut, or null when it can.
+const placedOpeningProblem = (edges: OpeningEdges, kept: OpeningEdges[]) => {
+  const heightProblem = openingHeightProblem(edges);
+  if (heightProblem) return heightProblem;
+  if (kept.some(other => openingsOverlap(edges, other))) return OVERLAP_PROBLEM;
+  return null;
+};
+
 // Positions the opening and returns its edges, or returns null when it has no portal, or after
 // recording why it can't be cut. kept holds the edges of the wall's earlier openings, in markup order.
 const placeOpening = (wall: WallBuild, openingEl: OpeningEl, kept: OpeningEdges[]) => {
@@ -91,8 +99,9 @@ const placeOpening = (wall: WallBuild, openingEl: OpeningEl, kept: OpeningEdges[
 
   positionOpening(wall, openingEl, portalEl);
   const edges = openingEdges({ span: wall.span, openingX: openingEl.object3D.position.x, portal });
-  if (kept.some(other => openingsOverlap(edges, other))) {
-    state.problemOf.set(openingEl, OVERLAP_PROBLEM);
+  const problem = placedOpeningProblem(edges, kept);
+  if (problem) {
+    state.problemOf.set(openingEl, problem);
     return null;
   }
   return edges;

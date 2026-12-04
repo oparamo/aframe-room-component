@@ -116,6 +116,7 @@ AFRAME.registerSystem<BuildingSystem>('room-building', {
   // Forgets the opening's corners and rebuilds its portal, which then finds that end missing.
   removeOpening: function (openingEl) {
     this.state.cornersOf.delete(openingEl);
+    this.state.problemOf.delete(openingEl);
     const portalEl = this.state.portalOf.get(openingEl);
     if (portalEl) this.buildPortal(portalEl);
   },
