@@ -1,4 +1,4 @@
-import type { Path, Vector3 } from 'three';
+import type { Vector3 } from 'three';
 import type { OpeningEdge, OpeningEdges, OpeningSize, WallSpan } from '../types/geometry';
 import { assertDefined } from '../utils/assert';
 import { makePlaneUvs } from './helpers/uvs';
@@ -11,7 +11,7 @@ interface OpeningPlacement { span: WallSpan; wallStart: Vector3; portalAt: Vecto
 // An opening at openingX along its wall, cut to the portal's size.
 interface OpeningCut { span: WallSpan; openingX: number; portal: OpeningSize }
 
-interface WallOptions { span: WallSpan; holes: Path[]; uvScale: number }
+interface WallOptions { span: WallSpan; holes: OpeningEdges[]; uvScale: number }
 
 const HAIR = 0.0001; // Small epsilon to prevent z-fighting at opening edges.
 
@@ -129,7 +129,7 @@ const wallGeometry = ({ span, holes, uvScale }: WallOptions) => {
   shape.lineTo(0, 0);
   shape.lineTo(span.length, span.gapY);
   shape.lineTo(span.length, span.gapY + span.height + span.heightGap);
-  shape.holes.push(...holes);
+  shape.holes.push(...holes.map(holePath));
 
   const geom = new THREE.ShapeGeometry(shape);
   makePlaneUvs(geom, { uKey: 'x', vKey: 'y', uMult: uvScale, vMult: uvScale });
@@ -137,8 +137,13 @@ const wallGeometry = ({ span, holes, uvScale }: WallOptions) => {
   return geom;
 };
 
+// Every number wallGeometry reads, so equal lists build equal geometry.
+const wallInputs = ({ span, holes, uvScale }: WallOptions) => [
+  uvScale, span.length, span.gapY, span.height, span.heightGap,
+  ...holes.flatMap(({ left, right }) => [left.ptX, left.bottomY, left.topY, right.ptX, right.bottomY, right.topY])
+];
+
 export {
-  holePath,
   isClockwise,
   openingEdges,
   openingFitProblem,
@@ -148,5 +153,6 @@ export {
   rectangleCorners,
   wallAngle,
   wallGeometry,
+  wallInputs,
   wallSpan
 };

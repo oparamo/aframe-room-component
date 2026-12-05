@@ -60,6 +60,7 @@ Removing an element's `material` component swaps a plain default material onto i
 - **Portal surfaces.** `a-floor`, `a-ceiling` and `a-sides` in a portal are quads between the two openings' recorded corners, built in the child element's local space. Their UVs are measured in the `from` room's local space: the floor and ceiling map its x and z with the same signs as its caps (`capUSign`), so the pattern runs on through the doorway, and the sides tile per meter of their edges.
 - **UVs** are in meters, times `uv-scale`. Walls project their local x and y, caps project the room's x and z, and portal surfaces scale a unit quad by the lengths of its edges.
 - **Materials.** A mesh takes the material of its own element, then of its parent, then a fallback. For portal surfaces the fallback is the `from` opening's wall, then that wall's room. Meshes are reused across rebuilds, and the replaced geometry is disposed.
+- **Reused geometry.** `wallInputs` and `capInputs` list every number `wallGeometry` and `capGeometry` read, and `applyMeshFrom` keeps a surface's geometry when the list matches the one it was built from, applying only the material. A moving room rebuilds every frame, but its walls and caps sit still in its own space, so only a wall whose opening slides to stay at a portal is triangulated again. Portal surfaces join world-space corners, so they are rebuilt every time.
 
 ## Collision
 

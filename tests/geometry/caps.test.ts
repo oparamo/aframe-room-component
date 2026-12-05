@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { BufferGeometry } from 'three';
-import { capGeometry } from '../../src/geometry/caps';
+import { capGeometry, capInputs } from '../../src/geometry/caps';
 
 const cornersAt = (points: readonly (readonly [number, number])[]) => points.map(([x, z]) => new THREE.Vector3(x, 0, z));
 
@@ -55,5 +55,31 @@ describe('capGeometry', () => {
       const inNotch = cx > 1 && cx < 2 && cz > 1;
       expect(inNotch).toBe(false);
     }
+  });
+});
+
+describe('capInputs', () => {
+  const square = { corners: cornersAt([[0, 0], [5, 0], [5, 5], [0, 5]]), isCeiling: false, isOutside: false, uvScale: 1 };
+
+  it('gives equal lists for equal caps', () => {
+    // Act
+    const result = capInputs({ ...square, corners: cornersAt([[0, 0], [5, 0], [5, 5], [0, 5]]) });
+
+    // Assert
+    expect(result).toEqual(capInputs(square));
+  });
+
+  it.each([
+    { case: 'a corner moves', cap: { ...square, corners: cornersAt([[0, 0], [6, 0], [5, 5], [0, 5]]) } },
+    { case: 'a corner rises', cap: { ...square, corners: [...cornersAt([[0, 0], [5, 0], [5, 5]]), new THREE.Vector3(0, 1, 5)] } },
+    { case: 'it becomes a ceiling', cap: { ...square, isCeiling: true } },
+    { case: 'the room turns outside', cap: { ...square, isOutside: true } },
+    { case: 'its uv-scale changes', cap: { ...square, uvScale: 2 } }
+  ])('changes when $case', ({ cap }) => {
+    // Act
+    const result = capInputs(cap);
+
+    // Assert
+    expect(result).not.toEqual(capInputs(square));
   });
 });
