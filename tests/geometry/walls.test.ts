@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { OpeningEdges } from '../../src/types/geometry';
 import {
-  openingEdges, openingFitProblem, openingHeightProblem, openingPlacement, openingsOverlap, wallSpan
+  openingEdges, openingFitProblem, openingHeightProblem, openingPlacement, openingsOverlap, wallInputs, wallSpan
 } from '../../src/geometry/walls';
 
 describe('openingEdges', () => {
@@ -98,5 +98,45 @@ describe('openingsOverlap', () => {
 
     // Assert: the same either way round
     expect(result).toEqual([overlaps, overlaps]);
+  });
+});
+
+describe('wallInputs', () => {
+  const spanTo = (end: [number, number, number], heights = { start: 2, end: 2 }) =>
+    wallSpan(new THREE.Vector3(0, 0, 0), new THREE.Vector3(...end), heights);
+  const doorAt = (openingX: number) =>
+    openingEdges({ span: spanTo([5, 0, 0]), openingX, portal: { width: 1, height: 1.5, floorHeight: 0 } });
+  const wall = { span: spanTo([5, 0, 0]), holes: [doorAt(2)], uvScale: 1 };
+
+  it('gives equal lists for equal walls', () => {
+    // Act
+    const result = wallInputs({ span: spanTo([5, 0, 0]), holes: [doorAt(2)], uvScale: 1 });
+
+    // Assert
+    expect(result).toEqual(wallInputs(wall));
+  });
+
+  it('gives equal lists for a wall that only turned', () => {
+    // Act: the same 5 m wall running along z
+    const result = wallInputs({ ...wall, span: spanTo([0, 0, 5]) });
+
+    // Assert
+    expect(result).toEqual(wallInputs(wall));
+  });
+
+  it.each([
+    { case: 'it gets longer', changed: { ...wall, span: spanTo([6, 0, 0]) } },
+    { case: 'its far end rises', changed: { ...wall, span: spanTo([5, 1, 0]) } },
+    { case: 'it gets taller', changed: { ...wall, span: spanTo([5, 0, 0], { start: 3, end: 3 }) } },
+    { case: 'its top slopes', changed: { ...wall, span: spanTo([5, 0, 0], { start: 2, end: 3 }) } },
+    { case: 'its opening moves', changed: { ...wall, holes: [doorAt(3)] } },
+    { case: 'it loses its opening', changed: { ...wall, holes: [] } },
+    { case: 'its uv-scale changes', changed: { ...wall, uvScale: 2 } }
+  ])('changes when $case', ({ changed }) => {
+    // Act
+    const result = wallInputs(changed);
+
+    // Assert
+    expect(result).not.toEqual(wallInputs(wall));
   });
 });

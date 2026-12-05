@@ -129,6 +129,16 @@ scene.callComponentBehaviors = function (behavior, time, delta) {
   }
 };
 
+// The building system's passes, which rebuild queued rooms and portals from its tick or an animation frame.
+let buildTotal = 0;
+const buildingProto = AFRAME.systems['room-building'].prototype;
+const runPass = buildingProto._runPass;
+buildingProto._runPass = function () {
+  const start = performance.now();
+  runPass.call(this);
+  buildTotal += performance.now() - start;
+};
+
 // --- Readout and keys. ---
 
 const microsPerFrame = millis => (millis * 1000 / Math.max(1, framesSinceReport)).toFixed(1);
@@ -137,7 +147,7 @@ const tickSummary = () => {
   if (ticksPaused) return 'our ticks PAUSED';
   const total = Object.values(tickTotals).reduce((sum, millis) => sum + millis, 0);
   const parts = OUR_COMPONENTS.map(name => `${name} ${microsPerFrame(tickTotals[name])}`);
-  return `our ticks ${microsPerFrame(total)} µs/frame (${parts.join(', ')})`;
+  return `our ticks ${microsPerFrame(total)} µs/frame (${parts.join(', ')}), builds ${microsPerFrame(buildTotal)} µs/frame`;
 };
 
 // --- Rendering comparisons: pixel ratio and material cost. ---
@@ -194,6 +204,7 @@ const report = () => {
     + ' | keys: 1/2/3 = 25/100/400 rooms, P = pause our ticks, M = move a room, I = walk inside, O = overview,'
     + ' R = pixel ratio 1, L = flat materials, WASD + drag to look';
   for (const name of OUR_COMPONENTS) tickTotals[name] = 0;
+  buildTotal = 0;
   framesSinceReport = 0;
 };
 setInterval(report, REPORT_MS);
