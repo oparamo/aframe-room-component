@@ -265,54 +265,81 @@ describe('buildRoom', () => {
   });
 
   describe('rebuilding', () => {
-    it('frees the previous wall geometry', () => {
+    it('keeps the wall and floor geometry when nothing changed', () => {
       // Arrange
       const room = makeSquareRoom();
       buildRoom(room, makeBuildState());
+      const [wallGeom, floorGeom] = [meshOf(firstWallOf(room)).geometry, meshOf(floorOf(room)).geometry];
       const disposed = vi.fn();
-      meshOf(firstWallOf(room)).geometry.addEventListener('dispose', disposed);
+      wallGeom.addEventListener('dispose', disposed);
+      floorGeom.addEventListener('dispose', disposed);
 
       // Act
       buildRoom(room, makeBuildState());
 
       // Assert
-      expect(disposed).toHaveBeenCalledOnce();
+      expect([meshOf(firstWallOf(room)).geometry, meshOf(floorOf(room)).geometry]).toEqual([wallGeom, floorGeom]);
+      expect(disposed).not.toHaveBeenCalled();
     });
 
-    it('frees the previous floor geometry', () => {
+    it('keeps the mesh and frees the old geometry when a corner moves', () => {
       // Arrange
       const room = makeSquareRoom();
       buildRoom(room, makeBuildState());
+      const [wallMesh, floorMesh] = [meshOf(firstWallOf(room)), meshOf(floorOf(room))];
+      const [wallGeom, floorGeom] = [wallMesh.geometry, floorMesh.geometry];
       const disposed = vi.fn();
-      meshOf(floorOf(room)).geometry.addEventListener('dispose', disposed);
+      wallGeom.addEventListener('dispose', disposed);
+      floorGeom.addEventListener('dispose', disposed);
 
-      // Act
+      // Act: the second wall starts 1 m further along x, so the first wall and the floor grow
+      assertDefined(wallsOf(room)[1], 'second wall').object3D.position.x += 1;
       buildRoom(room, makeBuildState());
 
       // Assert
-      expect(disposed).toHaveBeenCalledOnce();
+      expect([meshOf(firstWallOf(room)), meshOf(floorOf(room))]).toEqual([wallMesh, floorMesh]);
+      expect(wallMesh.geometry).not.toBe(wallGeom);
+      expect(floorMesh.geometry).not.toBe(floorGeom);
+      expect(disposed).toHaveBeenCalledTimes(2);
     });
 
-    it('keeps the mesh and gives it new geometry', () => {
+    it('rebuilds a wall whose geometry was replaced since the last build', () => {
       // Arrange
       const room = makeSquareRoom();
       buildRoom(room, makeBuildState());
-      const mesh = meshOf(firstWallOf(room));
-      const firstGeom = mesh.geometry;
+      const replaced = new THREE.BufferGeometry();
+      meshOf(firstWallOf(room)).geometry = replaced;
 
       // Act
       buildRoom(room, makeBuildState());
 
       // Assert
-      expect(meshOf(firstWallOf(room))).toBe(mesh);
-      expect(mesh.geometry).not.toBe(firstGeom);
+      expect(meshOf(firstWallOf(room)).geometry).not.toBe(replaced);
     });
 
-    it('applies the material found on the parent room', () => {
+    it('rebuilds only the wall whose opening moved when the room moves', () => {
       // Arrange
+      const { room, state } = makeWindowRoom();
+      buildRoom(room, state);
+      const [openingWall, plainWall] = wallsOf(room).map(wallEl => meshOf(wallEl).geometry);
+
+      // Act: the portal stays put, so the opening slides along the first wall
+      room.object3D.position.x += 0.5;
+      room.object3D.updateMatrixWorld(true);
+      buildRoom(room, state);
+
+      // Assert
+      const [rebuiltOpeningWall, rebuiltPlainWall] = wallsOf(room).map(wallEl => meshOf(wallEl).geometry);
+      expect(rebuiltOpeningWall).not.toBe(openingWall);
+      expect(rebuiltPlainWall).toBe(plainWall);
+    });
+
+    it('applies a material the room gained since the last build to kept geometry', () => {
+      // Arrange
+      const room = makeSquareRoom();
+      buildRoom(room, makeBuildState());
       const material = new THREE.MeshBasicMaterial();
-      const room = makeSquareRoom({ material });
-      buildRoom(room, makeBuildState());
+      room.components.material = { material };
 
       // Act
       buildRoom(room, makeBuildState());

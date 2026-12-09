@@ -1,13 +1,13 @@
-import type { Path, Vector3 } from 'three';
+import type { Vector3 } from 'three';
 import type { BuildingEl, BuildState, OpeningEl, PortalEl, RoomEl, WallEl } from '../types/elements';
 import type { OpeningCorners, OpeningEdges, WallSpan } from '../types/geometry';
-import { capGeometry } from '../geometry/caps';
+import { capGeometry, capInputs } from '../geometry/caps';
 import {
-  holePath, isClockwise, openingEdges, openingFitProblem, openingHeightProblem, openingPlacement, openingsOverlap,
-  rectangleCorners, wallAngle, wallGeometry, wallSpan
+  isClockwise, openingEdges, openingFitProblem, openingHeightProblem, openingPlacement, openingsOverlap,
+  rectangleCorners, wallAngle, wallGeometry, wallInputs, wallSpan
 } from '../geometry/walls';
 import { assertDefined } from '../utils/assert';
-import { applyMesh } from './helpers/mesh';
+import { applyMeshFrom } from './helpers/mesh';
 import { capOf, dataOf, openingsOf, portalEnds, wallHeight, wallsOf } from './helpers/structure';
 
 interface CapOptions { walls: WallEl[]; capEl: BuildingEl; kind: 'floor' | 'ceiling'; isOutside: boolean }
@@ -41,8 +41,8 @@ const capCorner = (wallEl: WallEl, isCeiling: boolean) => {
 const buildCap = ({ walls, capEl, kind, isOutside }: CapOptions) => {
   const isCeiling = kind === 'ceiling';
   const corners = walls.map(wallEl => capCorner(wallEl, isCeiling));
-  const { uvScale } = dataOf(capEl, kind);
-  applyMesh({ el: capEl, geom: capGeometry({ corners, isCeiling, isOutside, uvScale }) });
+  const cap = { corners, isCeiling, isOutside, uvScale: dataOf(capEl, kind).uvScale };
+  applyMeshFrom({ el: capEl, inputs: capInputs(cap), makeGeometry: () => capGeometry(cap) });
 };
 
 // Places the opening on the wall where the portal crosses it. The portal is measured in the room's
@@ -107,12 +107,12 @@ const placeOpening = (wall: WallBuild, openingEl: OpeningEl, kept: OpeningEdges[
   return edges;
 };
 
-// The holes for the wall's openings, recording each one's world corners. An opening is left solid
+// The edges of the wall's holes, recording each opening's world corners. An opening is left solid
 // when it can't be cut, or when the opening at its portal's other end can't, so neither room shows a
 // hole the portal doesn't fill.
-const cutOpenings = (wall: WallBuild): Path[] => {
+const cutOpenings = (wall: WallBuild) => {
   const kept: OpeningEdges[] = [];
-  const holes: Path[] = [];
+  const holes: OpeningEdges[] = [];
   for (const openingEl of openingsOf(wall.wallEl)) {
     const edges = placeOpening(wall, openingEl, kept);
     if (!edges) continue;
@@ -120,7 +120,7 @@ const cutOpenings = (wall: WallBuild): Path[] => {
     if (partnerHasProblem(openingEl, wall.state)) continue;
 
     wall.state.cornersOf.set(openingEl, openingCorners(wall.wallEl, edges));
-    holes.push(holePath(edges));
+    holes.push(edges);
   }
   return holes;
 };
@@ -130,9 +130,8 @@ const buildWall = (wallEl: WallEl, nextWallEl: WallEl, state: BuildState) => {
   const span = wallSpan(wallEl.object3D.position, nextWallEl.object3D.position, heights);
   wallEl.object3D.rotation.y = wallAngle(span);
 
-  const holes = cutOpenings({ wallEl, span, state });
-  const { uvScale } = dataOf(wallEl, 'wall');
-  applyMesh({ el: wallEl, geom: wallGeometry({ span, holes, uvScale }) });
+  const wall = { span, holes: cutOpenings({ wallEl, span, state }), uvScale: dataOf(wallEl, 'wall').uvScale };
+  applyMeshFrom({ el: wallEl, inputs: wallInputs(wall), makeGeometry: () => wallGeometry(wall) });
 };
 
 const buildRoom = (roomEl: RoomEl, state: BuildState) => {

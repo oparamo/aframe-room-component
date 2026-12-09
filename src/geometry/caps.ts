@@ -39,4 +39,9 @@ const capGeometry = ({ corners, isCeiling, isOutside, uvScale }: CapOptions) => 
   return geom;
 };
 
-export { capGeometry };
+// Every number capGeometry reads, so equal lists build equal geometry.
+const capInputs = ({ corners, isCeiling, isOutside, uvScale }: CapOptions) => [
+  uvScale, Number(isCeiling), Number(isOutside), ...corners.flatMap(({ x, y, z }) => [x, y, z])
+];
+
+export { capGeometry, capInputs };
