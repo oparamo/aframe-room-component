@@ -53,7 +53,7 @@ describe('wallHeight', () => {
 describe('dataOf', () => {
   it('names the element and component when the data is missing', () => {
     // Act / Assert
-    expect(() => dataOf(makeOpening(), 'portal')).toThrow('<a-opening> portal data');
+    expect(() => dataOf(makeOpening(), 'room-portal')).toThrow('<a-opening> room-portal data');
   });
 });
 

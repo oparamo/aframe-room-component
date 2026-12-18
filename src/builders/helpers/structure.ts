@@ -22,10 +22,7 @@ const openingsOf = (wallEl: WallEl) => childrenNamed<OpeningEl>(wallEl, 'a-openi
 const capOf = (roomEl: RoomEl, kind: 'floor' | 'ceiling') => childrenNamed(roomEl, `a-${kind}`)[0] ?? null;
 
 // A wall's own height, or its room's when it has none.
-const wallHeight = (wallEl: WallEl) => dataOf(wallEl, 'wall').height || dataOf(wallEl.parentEl, 'room').height;
-
-// A-Frame elements in a portal's children: what its floor, ceiling and sides are made of.
-const isEntity = (el: Element): el is BuildingEl => 'object3D' in el;
+const wallHeight = (wallEl: WallEl) => dataOf(wallEl, 'room-wall').height || dataOf(wallEl.parentEl, 'room').height;
 
 const isOpening = (el: Entity | null | undefined): el is OpeningEl => el?.localName === 'a-opening';
 
@@ -36,4 +33,4 @@ const portalEnds = ({ from, to }: Partial<PortalData>) => ({
   to: isOpening(to) ? to : null
 });
 
-export { capOf, dataOf, isEntity, isOpening, nameOf, openingsOf, portalEnds, wallHeight, wallsOf };
+export { capOf, childrenNamed, dataOf, isOpening, nameOf, openingsOf, portalEnds, wallHeight, wallsOf };

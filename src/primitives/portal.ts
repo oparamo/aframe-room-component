@@ -1,10 +1,10 @@
 AFRAME.registerPrimitive('a-portal', {
-  defaultComponents: { portal: {} },
+  defaultComponents: { 'room-portal': {} },
   mappings: {
-    from: 'portal.from',
-    to: 'portal.to',
-    height: 'portal.height',
-    width: 'portal.width',
-    'floor-height': 'portal.floorHeight'
+    from: 'room-portal.from',
+    to: 'room-portal.to',
+    height: 'room-portal.height',
+    width: 'room-portal.width',
+    'floor-height': 'room-portal.floorHeight'
   }
 });

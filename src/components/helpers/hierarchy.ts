@@ -6,7 +6,7 @@ import { nameOf } from '../../builders/helpers/structure';
 // before their parent, so the parent's component is missing here and its own update does the build.
 const rebuildParent = (el: BuildingEl | null): void => {
   const parentComponents = el?.parentEl?.components;
-  (parentComponents?.room ?? parentComponents?.portal)?.rebuild();
+  (parentComponents?.room ?? parentComponents?.['room-portal'])?.rebuild();
 };
 
 // Logs a markup error when the element's parent isn't one of the allowed tags. The element is left

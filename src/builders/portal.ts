@@ -4,7 +4,7 @@ import type { BuildingEl, BuildState, PortalEl } from '../types/elements';
 import type { OpeningCorners, SurfaceType } from '../types/geometry';
 import { surfaceCorners, surfaceGeometry } from '../geometry/surfaces';
 import { applyMesh, getMaterial, removeMesh } from './helpers/mesh';
-import { dataOf, isEntity, isOpening, nameOf } from './helpers/structure';
+import { childrenNamed, dataOf, isOpening, nameOf } from './helpers/structure';
 
 interface PortalSurfaceContext {
   from: OpeningCorners;
@@ -14,7 +14,7 @@ interface PortalSurfaceContext {
   fallbackMaterial: Material | undefined;
 }
 
-const CHILD_TYPES: SurfaceType[] = ['sides', 'floor', 'ceiling'];
+const SURFACE_TYPES: SurfaceType[] = ['sides', 'floor', 'ceiling'];
 
 const toChildLocal = (vertex: Vector3, childEl: Entity) => {
   const point = vertex.clone();
@@ -22,18 +22,18 @@ const toChildLocal = (vertex: Vector3, childEl: Entity) => {
   return [point.x, point.y, point.z];
 };
 
-// The portal's floor, ceiling and sides children, each with the surface it makes.
-const surfacesOf = (portalEl: PortalEl) => [...portalEl.children].filter(isEntity).flatMap((childEl) => {
-  const type = CHILD_TYPES.find(t => childEl.components[t]);
-  if (!type) return [];
-  return [{ childEl, type }];
-});
+// The portal's floor, ceiling and sides children, each with the surface it makes. One whose component
+// hasn't initialized yet is left out, and rebuilds the portal itself once it has.
+const surfacesOf = (portalEl: PortalEl) => SURFACE_TYPES.flatMap(type =>
+  childrenNamed(portalEl, `a-${type}`)
+    .filter(childEl => childEl.components[`room-${type}`])
+    .map(childEl => ({ childEl, type })));
 
 const buildPortalSurface = (childEl: BuildingEl, type: SurfaceType, context: PortalSurfaceContext) => {
   const corners = surfaceCorners(type, context.from, context.to);
   const positions = corners.flatMap(vertex => toChildLocal(vertex, childEl));
   const roomCorners = corners.map(vertex => context.fromRoomEl.object3D.worldToLocal(vertex.clone()));
-  const { uvScale } = dataOf(childEl, type);
+  const { uvScale } = dataOf(childEl, `room-${type}`);
   const geom = surfaceGeometry({ type, roomCorners, positions, uvScale });
   applyMesh({ el: childEl, geom, fallbackMaterial: context.fallbackMaterial });
 };
@@ -73,7 +73,7 @@ const removeSurfaces = (portalEl: PortalEl) => {
 };
 
 const buildPortal = (portalEl: PortalEl, state: BuildState) => {
-  const data = dataOf(portalEl, 'portal');
+  const data = dataOf(portalEl, 'room-portal');
   const fromEnd: PortalEnd = { end: 'from', el: data.from };
   const toEnd: PortalEnd = { end: 'to', el: data.to };
   if (reportOpeningProblems(portalEl, [fromEnd, toEnd], state)) {

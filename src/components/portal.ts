@@ -11,7 +11,7 @@ interface PortalComponent extends Component<PortalData, PortalEl> {
   rebuild(): void;
 }
 
-AFRAME.registerComponent<PortalComponent>('portal', {
+AFRAME.registerComponent<PortalComponent>('room-portal', {
   schema: {
     from: { type: 'selector' },
     to: { type: 'selector' },

@@ -176,7 +176,7 @@ describe('room-building system', () => {
       // Arrange
       const { system, near, far, portal } = makeLinkedPair();
       const previous = { from: near.openingEl, to: far.openingEl };
-      Object.assign(assertDefined(portal.getAttribute('portal'), 'portal data'), { from: makeOpening() });
+      Object.assign(assertDefined(portal.getAttribute('room-portal'), 'portal data'), { from: makeOpening() });
 
       // Act
       system.linkPortal(portal, previous);
@@ -189,7 +189,7 @@ describe('room-building system', () => {
     it('queues the rooms of the openings it released, so their holes fill in', () => {
       // Arrange
       const { system, near, far, portal } = makeLinkedPair();
-      Object.assign(assertDefined(portal.getAttribute('portal'), 'portal data'), { from: makeOpening() });
+      Object.assign(assertDefined(portal.getAttribute('room-portal'), 'portal data'), { from: makeOpening() });
 
       // Act
       system.linkPortal(portal, { from: near.openingEl, to: far.openingEl });
@@ -203,7 +203,7 @@ describe('room-building system', () => {
       const { system, near, far, portal } = makeLinkedPair();
       const other = makePortal({ from: near.openingEl });
       system.linkPortal(other, {});
-      Object.assign(assertDefined(portal.getAttribute('portal'), 'portal data'), { from: makeOpening() });
+      Object.assign(assertDefined(portal.getAttribute('room-portal'), 'portal data'), { from: makeOpening() });
 
       // Act
       system.linkPortal(portal, { from: near.openingEl, to: far.openingEl });

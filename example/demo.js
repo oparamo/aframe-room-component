@@ -271,7 +271,7 @@ addToggle({
   label: 'Raise corner 1m',
   action: (on) => {
     const height = on ? 4 : 0;
-    byId('yellowBackWall').setAttribute('wall', 'height', height);
+    byId('yellowBackWall').setAttribute('room-wall', 'height', height);
   }
 });
 addToggle({
@@ -280,7 +280,7 @@ addToggle({
   label: 'Halve floor tiles',
   action: (on) => {
     const uvScale = on ? 2 : 1;
-    byId('yellowFloor').setAttribute('floor', 'uvScale', uvScale);
+    byId('yellowFloor').setAttribute('room-floor', 'uvScale', uvScale);
   }
 });
 // The wall starts without a material of its own and takes the room's. Painting gives it one; removing

@@ -27,10 +27,10 @@ interface SurfaceData {
   uvScale: number;
 }
 
-interface ComponentDataMap extends Record<SurfaceType, SurfaceData> {
+interface ComponentDataMap extends Record<`room-${SurfaceType}`, SurfaceData> {
   room: RoomData;
-  wall: WallData;
-  portal: PortalData;
+  'room-wall': WallData;
+  'room-portal': PortalData;
 }
 
 // What the builders read and write between passes. The room-building system owns it.
@@ -74,7 +74,7 @@ interface BuildingScene extends Scene {
   systems: { 'room-building'?: BuildingSystem };
 }
 
-// The public rebuild() of the room and portal components.
+// The public rebuild() of the room and room-portal components.
 interface Rebuildable {
   rebuild(): void;
 }
@@ -83,7 +83,7 @@ interface Rebuildable {
 interface BuildingEl extends Entity {
   sceneEl: BuildingScene;
   parentEl: BuildingEl | null;
-  components: ComponentMap & { room?: Rebuildable; portal?: Rebuildable };
+  components: ComponentMap & { room?: Rebuildable; 'room-portal'?: Rebuildable };
   getAttribute<K extends keyof ComponentDataMap>(name: K): ComponentDataMap[K] | null;
   getAttribute(name: string): string | null;
 }

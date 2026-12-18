@@ -1,6 +1,6 @@
 AFRAME.registerPrimitive('a-ceiling', {
-  defaultComponents: { ceiling: {} },
+  defaultComponents: { 'room-ceiling': {} },
   mappings: {
-    'uv-scale': 'ceiling.uvScale'
+    'uv-scale': 'room-ceiling.uvScale'
   }
 });

@@ -52,7 +52,7 @@ describe('rebuildParent', () => {
   it('rebuilds a parent portal', () => {
     // Arrange
     const rebuild = vi.fn();
-    const el = makeEl({ tag: 'a-sides', parentTag: 'a-portal', parentComponents: { portal: { rebuild } } });
+    const el = makeEl({ tag: 'a-sides', parentTag: 'a-portal', parentComponents: { 'room-portal': { rebuild } } });
 
     // Act
     rebuildParent(el);

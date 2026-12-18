@@ -10,7 +10,7 @@ interface WallComponent extends Component<WallData, WallEl> {
   _onMaterialRemoved: (event: Event) => void;
 }
 
-AFRAME.registerComponent<WallComponent>('wall', {
+AFRAME.registerComponent<WallComponent>('room-wall', {
   schema: {
     height: { type: 'number' },
     uvScale: { type: 'number', default: 1 }

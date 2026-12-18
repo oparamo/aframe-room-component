@@ -4,7 +4,7 @@ import '../../src/components/portal';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('portal', () => {
+describe('room-portal', () => {
   describe('init', () => {
     it.each(['a-scene', 'a-wall', 'a-entity', 'a-room'])('accepts a parent %s', (parentTag) => {
       // Arrange
@@ -12,7 +12,7 @@ describe('portal', () => {
       const comp = makePortalComp({ parentTag });
 
       // Act
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
 
       // Assert
       expect(errorSpy).not.toHaveBeenCalled();
@@ -24,10 +24,10 @@ describe('portal', () => {
       const [linkPortal, buildPortal] = [vi.fn(), vi.fn()];
       const sceneEl = makeSceneEl({ building: { linkPortal, buildPortal } });
       const comp = makePortalComp({ parentTag: 'a-opening', sceneEl });
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
 
       // Act
-      registeredComponent('portal').update.call(comp, {});
+      registeredComponent('room-portal').update.call(comp, {});
       comp.rebuild();
 
       // Assert
@@ -41,7 +41,7 @@ describe('portal', () => {
       const comp = makePortalComp();
 
       // Act
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
 
       // Assert
       expect(comp.el._listeners.componentchanged).toBeDefined();
@@ -54,7 +54,7 @@ describe('portal', () => {
       const buildPortal = vi.fn();
       const sceneEl = makeSceneEl({ building: { buildPortal } });
       const comp = makePortalComp({ sceneEl });
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
 
       // Act
       fireComponentChanged(comp.el, 'position');
@@ -68,7 +68,7 @@ describe('portal', () => {
       const buildPortal = vi.fn();
       const sceneEl = makeSceneEl({ building: { buildPortal } });
       const comp = makePortalComp({ sceneEl });
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
 
       // Act
       fireComponentChanged(comp.el, 'color');
@@ -87,7 +87,7 @@ describe('portal', () => {
       const buildPortal = vi.fn();
       const sceneEl = makeSceneEl({ building: { buildPortal } });
       const comp = makePortalComp({ sceneEl });
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
 
       // Act
       fireComponentRemoved(comp.el, removed);
@@ -108,7 +108,7 @@ describe('portal', () => {
       const oldData = { from: null };
 
       // Act
-      registeredComponent('portal').update.call(comp, oldData);
+      registeredComponent('room-portal').update.call(comp, oldData);
 
       // Assert
       expect(linkPortal).toHaveBeenCalledWith(comp.el, oldData);
@@ -123,7 +123,7 @@ describe('portal', () => {
       const buildPortal = vi.fn();
       const sceneEl = makeSceneEl({ building: { buildPortal } });
       const comp = makePortalComp({ data: {}, sceneEl });
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
 
       // Act
       comp.rebuild();
@@ -157,11 +157,11 @@ describe('portal', () => {
     it('removes its listeners', () => {
       // Arrange
       const comp = makePortalComp();
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
       const removeSpy = vi.spyOn(comp.el, 'removeEventListener');
 
       // Act
-      registeredComponent('portal').remove.call(comp);
+      registeredComponent('room-portal').remove.call(comp);
 
       // Assert
       expect(removeSpy).toHaveBeenCalledWith('componentchanged', comp._onTransformChanged);
@@ -173,10 +173,10 @@ describe('portal', () => {
       const removePortal = vi.fn();
       const sceneEl = makeSceneEl({ building: { removePortal } });
       const comp = makePortalComp({ sceneEl });
-      registeredComponent('portal').init.call(comp);
+      registeredComponent('room-portal').init.call(comp);
 
       // Act
-      registeredComponent('portal').remove.call(comp);
+      registeredComponent('room-portal').remove.call(comp);
 
       // Assert
       expect(removePortal).toHaveBeenCalledExactlyOnceWith(comp.el);

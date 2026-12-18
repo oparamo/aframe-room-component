@@ -113,7 +113,7 @@ const makeBuildingEl = ({ localName, data = {}, components = {}, children = [], 
 interface CapOptions { kind?: 'floor' | 'ceiling'; uvScale?: number }
 
 const makeCap = ({ kind = 'floor', uvScale = 1 }: CapOptions = {}) =>
-  makeBuildingEl({ localName: `a-${kind}`, data: { [kind]: { uvScale } } });
+  makeBuildingEl({ localName: `a-${kind}`, data: { [`room-${kind}`]: { uvScale } } });
 
 interface WallOptions {
   x?: number;
@@ -127,7 +127,7 @@ interface WallOptions {
 
 const makeWall = ({ x = 0, y = 0, z = 0, height = 3, openings = [], others = [] }: WallOptions = {}) =>
   makeBuildingEl({
-    localName: 'a-wall', data: { wall: { height, uvScale: 1 } }, children: [...openings, ...others], at: { x, y, z }
+    localName: 'a-wall', data: { 'room-wall': { height, uvScale: 1 } }, children: [...openings, ...others], at: { x, y, z }
   }) as WallEl;
 
 interface RoomOptions {
@@ -178,8 +178,8 @@ const makePortal = ({
   from = null, to = null, at, width = 1, height = 2, floorHeight = 0, children = []
 }: PortalOptions = {}) => makeBuildingEl({
   localName: 'a-portal',
-  data: { portal: { from, to, width, height, floorHeight } },
-  components: { portal: { rebuild: vi.fn() } },
+  data: { 'room-portal': { from, to, width, height, floorHeight } },
+  components: { 'room-portal': { rebuild: vi.fn() } },
   children,
   at
 });
@@ -187,7 +187,7 @@ const makePortal = ({
 interface PortalChildOptions { type: string; uvScale?: number }
 
 const makePortalChild = ({ type, uvScale = 1 }: PortalChildOptions) =>
-  makeBuildingEl({ localName: `a-${type}`, data: { [type]: { uvScale } }, components: { [type]: {} } });
+  makeBuildingEl({ localName: `a-${type}`, data: { [`room-${type}`]: { uvScale } }, components: { [`room-${type}`]: {} } });
 
 const makePortalSurfaces = () => ['floor', 'ceiling', 'sides'].map(type => makePortalChild({ type }));
 
@@ -474,11 +474,11 @@ const THREE_WALLS = [makeWallChild(), makeWallChild(), makeWallChild()];
 
 const makeRoomComp = (opts: CompOptions = {}) =>
   makeComp<RoomEl>({ name: 'room', tag: 'a-room', parentTag: 'a-scene' }, { children: THREE_WALLS, ...opts });
-const makeWallComp = (opts?: CompOptions) => makeComp<WallEl>({ name: 'wall', tag: 'a-wall', parentTag: 'a-room' }, opts);
+const makeWallComp = (opts?: CompOptions) => makeComp<WallEl>({ name: 'room-wall', tag: 'a-wall', parentTag: 'a-room' }, opts);
 const makeOpeningComp = (opts?: CompOptions) =>
-  makeComp<OpeningEl>({ name: 'opening', tag: 'a-opening', parentTag: 'a-wall' }, opts);
+  makeComp<OpeningEl>({ name: 'room-opening', tag: 'a-opening', parentTag: 'a-wall' }, opts);
 const makePortalComp = (opts?: CompOptions) =>
-  makeComp<PortalEl>({ name: 'portal', tag: 'a-portal', parentTag: 'a-scene' }, opts);
+  makeComp<PortalEl>({ name: 'room-portal', tag: 'a-portal', parentTag: 'a-scene' }, opts);
 
 export {
   fake,

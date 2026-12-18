@@ -4,7 +4,7 @@ import '../../src/components/wall';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('wall', () => {
+describe('room-wall', () => {
   describe('init', () => {
     it('logs a markup error when its parent is not a-room', () => {
       // Arrange
@@ -12,7 +12,7 @@ describe('wall', () => {
       const comp = makeWallComp({ parentTag: 'a-scene' });
 
       // Act
-      registeredComponent('wall').init.call(comp);
+      registeredComponent('room-wall').init.call(comp);
 
       // Assert
       expect(errorSpy).toHaveBeenCalledOnce();
@@ -26,7 +26,7 @@ describe('wall', () => {
       const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
 
       // Act
-      registeredComponent('wall').update.call(comp);
+      registeredComponent('room-wall').update.call(comp);
 
       // Assert
       expect(rebuild).toHaveBeenCalledOnce();
@@ -37,7 +37,7 @@ describe('wall', () => {
       const comp = makeWallComp({ parentComponents: {} });
 
       // Act / Assert
-      expect(() => registeredComponent('wall').update.call(comp)).not.toThrow();
+      expect(() => registeredComponent('room-wall').update.call(comp)).not.toThrow();
     });
   });
 
@@ -46,7 +46,7 @@ describe('wall', () => {
       // Arrange
       const rebuild = vi.fn();
       const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
-      registeredComponent('wall').init.call(comp);
+      registeredComponent('room-wall').init.call(comp);
 
       // Act
       fireComponentChanged(comp.el, 'position');
@@ -59,7 +59,7 @@ describe('wall', () => {
       // Arrange
       const rebuild = vi.fn();
       const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
-      registeredComponent('wall').init.call(comp);
+      registeredComponent('room-wall').init.call(comp);
 
       // Act
       fireComponentChanged(comp.el, 'material');
@@ -77,7 +77,7 @@ describe('wall', () => {
       // Arrange
       const rebuild = vi.fn();
       const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
-      registeredComponent('wall').init.call(comp);
+      registeredComponent('room-wall').init.call(comp);
 
       // Act
       fireComponentRemoved(comp.el, removed);
@@ -111,11 +111,11 @@ describe('wall', () => {
     it('removes its listeners', () => {
       // Arrange
       const comp = makeWallComp();
-      registeredComponent('wall').init.call(comp);
+      registeredComponent('room-wall').init.call(comp);
       const removeSpy = vi.spyOn(comp.el, 'removeEventListener');
 
       // Act
-      registeredComponent('wall').remove.call(comp);
+      registeredComponent('room-wall').remove.call(comp);
 
       // Assert
       expect(removeSpy).toHaveBeenCalledWith('componentchanged', comp._onTransformChanged);
@@ -126,14 +126,14 @@ describe('wall', () => {
       // Arrange
       const rebuild = vi.fn();
       const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
-      registeredComponent('wall').init.call(comp);
+      registeredComponent('room-wall').init.call(comp);
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
       comp.el.setObject3D('mesh', mesh);
       const disposed = vi.fn();
       mesh.geometry.addEventListener('dispose', disposed);
 
       // Act
-      registeredComponent('wall').remove.call(comp);
+      registeredComponent('room-wall').remove.call(comp);
 
       // Assert
       expect(comp.el.getObject3D('mesh')).toBeUndefined();
