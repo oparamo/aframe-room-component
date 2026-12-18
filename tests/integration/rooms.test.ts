@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import type { BuildingEl, PortalEl } from '../../src/types/elements';
-import { capOf, isEntity, wallsOf } from '../../src/builders/helpers/structure';
+import { capOf, childrenNamed, wallsOf } from '../../src/builders/helpers/structure';
 import { buildPortal } from '../../src/builders/portal';
 import { buildRoom } from '../../src/builders/room';
 import { assertDefined } from '../../src/utils/assert';
@@ -26,7 +26,7 @@ const NEAR_CENTER = new THREE.Vector3(2, 0, 2);
 const FAR_CENTER = new THREE.Vector3(2, 0, 8);
 
 const portalChild = (portalEl: PortalEl, type: string) =>
-  assertDefined([...portalEl.children].filter(isEntity).find(childEl => type in childEl.components), `portal ${type}`);
+  assertDefined(childrenNamed(portalEl, `a-${type}`)[0], `portal ${type}`);
 
 const sortedPositions = (el: BuildingEl) =>
   worldPositions(meshOf(el)).sort((a, b) => a.join().localeCompare(b.join()));

@@ -7,7 +7,7 @@ import { buildRoom } from '../builders/room';
 
 // The openings a portal joins, leaving out ends that aren't openings.
 const openingsJoinedBy = (portalEl: PortalEl) => {
-  const { from, to } = portalEnds(portalEl.getAttribute('portal') ?? {});
+  const { from, to } = portalEnds(portalEl.getAttribute('room-portal') ?? {});
   return [from, to].flatMap(openingEl => openingEl ? [openingEl] : []);
 };
 
@@ -23,7 +23,7 @@ const snapshotMatrix = (el: Entity, matrixOf: WeakMap<Entity, Matrix4>) => {
 };
 
 // Whether the element is still in the document with the component that queued it.
-const isLive = (el: Entity, component: 'room' | 'portal') => el.isConnected && component in el.components;
+const isLive = (el: Entity, component: 'room' | 'room-portal') => el.isConnected && component in el.components;
 
 // The rooms holding a portal's opening that disagrees with the other end: an opening should have
 // corners exactly when neither end has a problem. A room built before its partner found a problem
@@ -134,7 +134,7 @@ AFRAME.registerSystem<BuildingSystem>('room-building', {
 
     // Copied and cleared first, so a build that queues more work queues it for the next pass.
     const rooms = [...this.dirtyRooms];
-    const portals = [...this.dirtyPortals].filter(portalEl => isLive(portalEl, 'portal'));
+    const portals = [...this.dirtyPortals].filter(portalEl => isLive(portalEl, 'room-portal'));
     this.dirtyRooms.clear();
     this.dirtyPortals.clear();
 

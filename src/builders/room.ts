@@ -41,7 +41,7 @@ const capCorner = (wallEl: WallEl, isCeiling: boolean) => {
 const buildCap = ({ walls, capEl, kind, isOutside }: CapOptions) => {
   const isCeiling = kind === 'ceiling';
   const corners = walls.map(wallEl => capCorner(wallEl, isCeiling));
-  const cap = { corners, isCeiling, isOutside, uvScale: dataOf(capEl, kind).uvScale };
+  const cap = { corners, isCeiling, isOutside, uvScale: dataOf(capEl, `room-${kind}`).uvScale };
   applyMeshFrom({ el: capEl, inputs: capInputs(cap), makeGeometry: () => capGeometry(cap) });
 };
 
@@ -51,7 +51,7 @@ const positionOpening = ({ wallEl, span }: WallBuild, openingEl: OpeningEl, port
   const portalAt = portalEl.object3D.getWorldPosition(new THREE.Vector3());
   wallEl.parentEl.object3D.worldToLocal(portalAt);
 
-  const halfWidth = dataOf(portalEl, 'portal').width / 2;
+  const halfWidth = dataOf(portalEl, 'room-portal').width / 2;
   const { x, y } = openingPlacement({ span, wallStart: wallEl.object3D.position, portalAt, halfWidth });
   openingEl.object3D.position.set(x, y, 0);
 };
@@ -68,7 +68,7 @@ const OVERLAP_PROBLEM = 'overlaps an earlier opening on its wall';
 // Whether the opening at the other end of the opening's portal couldn't be cut.
 const partnerHasProblem = (openingEl: OpeningEl, { portalOf, problemOf }: BuildState) => {
   const portalEl = assertDefined(portalOf.get(openingEl), 'opening portal');
-  const { from, to } = portalEnds(dataOf(portalEl, 'portal'));
+  const { from, to } = portalEnds(dataOf(portalEl, 'room-portal'));
   const partnerEl = from === openingEl ? to : from;
   return partnerEl !== null && problemOf.has(partnerEl);
 };
@@ -90,7 +90,7 @@ const placeOpening = (wall: WallBuild, openingEl: OpeningEl, kept: OpeningEdges[
   const portalEl = state.portalOf.get(openingEl);
   if (!portalEl) return null;
 
-  const portal = dataOf(portalEl, 'portal');
+  const portal = dataOf(portalEl, 'room-portal');
   const fitProblem = openingFitProblem(wall.span, portal.width);
   if (fitProblem) {
     state.problemOf.set(openingEl, fitProblem);
@@ -130,7 +130,7 @@ const buildWall = (wallEl: WallEl, nextWallEl: WallEl, state: BuildState) => {
   const span = wallSpan(wallEl.object3D.position, nextWallEl.object3D.position, heights);
   wallEl.object3D.rotation.y = wallAngle(span);
 
-  const wall = { span, holes: cutOpenings({ wallEl, span, state }), uvScale: dataOf(wallEl, 'wall').uvScale };
+  const wall = { span, holes: cutOpenings({ wallEl, span, state }), uvScale: dataOf(wallEl, 'room-wall').uvScale };
   applyMeshFrom({ el: wallEl, inputs: wallInputs(wall), makeGeometry: () => wallGeometry(wall) });
 };
 

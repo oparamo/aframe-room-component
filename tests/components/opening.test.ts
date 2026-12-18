@@ -4,7 +4,7 @@ import '../../src/components/opening';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('opening', () => {
+describe('room-opening', () => {
   describe('init', () => {
     it('logs a markup error when its parent is not a-wall', () => {
       // Arrange
@@ -12,7 +12,7 @@ describe('opening', () => {
       const comp = makeOpeningComp({ parentTag: 'a-room' });
 
       // Act
-      registeredComponent('opening').init.call(comp);
+      registeredComponent('room-opening').init.call(comp);
 
       // Assert
       expect(errorSpy).toHaveBeenCalledOnce();
@@ -24,7 +24,7 @@ describe('opening', () => {
       const comp = makeOpeningComp();
 
       // Act
-      registeredComponent('opening').init.call(comp);
+      registeredComponent('room-opening').init.call(comp);
 
       // Assert
       expect(errorSpy).not.toHaveBeenCalled();
@@ -41,7 +41,7 @@ describe('opening', () => {
       Object.assign(comp.el.parentEl, { parentEl: { components: { room: { rebuild } } } });
 
       // Act
-      registeredComponent('opening').remove.call(comp);
+      registeredComponent('room-opening').remove.call(comp);
 
       // Assert
       expect(removeOpening).toHaveBeenCalledExactlyOnceWith(comp.el);

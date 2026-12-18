@@ -1,8 +1,8 @@
 AFRAME.registerPrimitive('a-wall', {
-  defaultComponents: { wall: {}, 'room-collidable': true },
+  defaultComponents: { 'room-wall': {}, 'room-collidable': true },
   mappings: {
-    height: 'wall.height',
-    'uv-scale': 'wall.uvScale',
+    height: 'room-wall.height',
+    'uv-scale': 'room-wall.uvScale',
     collidable: 'room-collidable'
   }
 });

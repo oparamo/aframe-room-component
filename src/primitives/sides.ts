@@ -1,6 +1,6 @@
 AFRAME.registerPrimitive('a-sides', {
-  defaultComponents: { sides: {}, 'room-collidable': true },
+  defaultComponents: { 'room-sides': {}, 'room-collidable': true },
   mappings: {
-    'uv-scale': 'sides.uvScale'
+    'uv-scale': 'room-sides.uvScale'
   }
 });

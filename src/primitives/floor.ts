@@ -1,6 +1,6 @@
 AFRAME.registerPrimitive('a-floor', {
-  defaultComponents: { floor: {}, 'room-collidable': true },
+  defaultComponents: { 'room-floor': {}, 'room-collidable': true },
   mappings: {
-    'uv-scale': 'floor.uvScale'
+    'uv-scale': 'room-floor.uvScale'
   }
 });

@@ -168,7 +168,7 @@ To queue a rebuild by hand, call `rebuild()`:
 roomEl.components.room.rebuild();
 ```
 
-`portalEl.components.portal.rebuild()` does the same for a portal and the rooms it cuts into.
+`portalEl.components['room-portal'].rebuild()` does the same for a portal and the rooms it cuts into.
 
 After each pass the scene emits `room-building-complete`. Its `detail.rooms` and `detail.portals` list the `a-room` and `a-portal` elements the pass built:
 
@@ -228,14 +228,14 @@ rigEl.components['room-collision'].teleport({ x: 4, y: 0, z: -2 });
 These are the parts a release only changes in a major version:
 
 - The primitives and attributes in the [overview](#overview).
-- `rebuild()` on `roomEl.components.room` and `portalEl.components.portal`.
+- The `room` and `room-portal` component names, and `rebuild()` on `roomEl.components.room` and `portalEl.components['room-portal']`.
 - The `room-building-complete` event and its `detail.rooms` and `detail.portals`.
 - `room-collision` and its properties, `radius` and `stepHeight`.
 - `teleport(position)` on `el.components['room-collision']`, and `room-collision` accepting the `teleported` event from `aframe-teleport-controls`.
 - The `room-collidable` component: a boolean, `true` by default, that makes an element's `mesh` stop the player and hold them up, from both sides. `a-wall`, `a-floor` and `a-sides` carry it, and `collidable` on `a-wall` and `a-room` sets it. `false` switches it off for the element and everything inside it.
 - The `mesh` key: each wall, floor, ceiling and sides element keeps its mesh at `el.getObject3D('mesh')`, where A-Frame's `material` component and other components look for it.
 
-Anything else, such as the components' names, their internal state and the system that schedules builds, can change in any release.
+Anything else, such as the names of the other components (`room-wall`, `room-floor`, `room-ceiling`, `room-sides` and `room-opening`), the components' internal state and the system that schedules builds, can change in any release.
 
 ## Performance
 

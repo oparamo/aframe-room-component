@@ -7,14 +7,14 @@ import '../../src/components/sides';
 afterEach(() => vi.restoreAllMocks());
 
 describe.each([
-  { name: 'floor', parents: ['a-room', 'a-portal'], misplaced: 'a-scene' },
-  { name: 'ceiling', parents: ['a-room', 'a-portal'], misplaced: 'a-scene' },
-  { name: 'sides', parents: ['a-portal'], misplaced: 'a-room' }
-])('$name', ({ name, parents, misplaced }) => {
+  { name: 'room-floor', tag: 'a-floor', parents: ['a-room', 'a-portal'], misplaced: 'a-scene' },
+  { name: 'room-ceiling', tag: 'a-ceiling', parents: ['a-room', 'a-portal'], misplaced: 'a-scene' },
+  { name: 'room-sides', tag: 'a-sides', parents: ['a-portal'], misplaced: 'a-room' }
+])('$name', ({ name, tag, parents, misplaced }) => {
   it.each(parents)(`accepts a parent %s`, (parentTag) => {
     // Arrange
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const comp = { el: makeEl({ tag: `a-${name}`, parentTag }) };
+    const comp = { el: makeEl({ tag, parentTag }) };
 
     // Act
     registeredComponent(name).init.call(comp);
@@ -26,7 +26,7 @@ describe.each([
   it(`logs a markup error under ${misplaced}`, () => {
     // Arrange
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const comp = { el: makeEl({ tag: `a-${name}`, parentTag: misplaced }) };
+    const comp = { el: makeEl({ tag, parentTag: misplaced }) };
 
     // Act
     registeredComponent(name).init.call(comp);

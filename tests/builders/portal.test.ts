@@ -89,7 +89,7 @@ describe('buildPortal', () => {
   ])('logs "$problem"', ({ problem, from }) => {
     // Arrange
     const { portal, state } = makeBuiltPortal();
-    Object.assign(assertDefined(portal.getAttribute('portal'), 'portal data'), { from });
+    Object.assign(assertDefined(portal.getAttribute('room-portal'), 'portal data'), { from });
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     // Act
@@ -173,25 +173,28 @@ describe('buildPortal', () => {
     expect(floorChild.getObject3D('mesh')).toBeUndefined();
   });
 
-  it('skips children with no matching type component', () => {
-    // Arrange: child has no floor/ceiling/sides component
-    const unknownChild = makePortalChild({ type: 'floor' });
-    unknownChild.components = {};
-    const { portal, state } = makeBuiltPortal({ children: [unknownChild] });
+  it('skips a floor whose component hasn\'t initialized', () => {
+    // Arrange
+    const floorChild = makePortalChild({ type: 'floor' });
+    floorChild.components = {};
+    const { portal, state } = makeBuiltPortal({ children: [floorChild] });
 
     // Act
     buildPortal(portal, state);
 
     // Assert
-    expect(unknownChild.object3DMap).toEqual({});
+    expect(floorChild.object3DMap).toEqual({});
   });
 
-  it('skips children that are not A-Frame entities', () => {
+  it('skips an entity that has room-floor but isn\'t an a-floor', () => {
     // Arrange
-    const { portal, state } = makeBuiltPortal();
-    Object.assign(portal, { children: [{ localName: 'span' }] });
+    const entityChild = Object.assign(makePortalChild({ type: 'floor' }), { localName: 'a-entity' });
+    const { portal, state } = makeBuiltPortal({ children: [entityChild] });
 
-    // Act / Assert
-    expect(() => buildPortal(portal, state)).not.toThrow();
+    // Act
+    buildPortal(portal, state);
+
+    // Assert
+    expect(entityChild.object3DMap).toEqual({});
   });
 });
