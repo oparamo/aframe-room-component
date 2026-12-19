@@ -14,20 +14,29 @@ const getMaterial = (el: Entity | null | undefined) => el?.components.material?.
 
 const isMesh = (object: Object3D | undefined): object is Mesh => object instanceof THREE.Mesh;
 
+// Whether the mesh still has the material its last build gave it.
+const hasBuiltMaterial = (mesh: Mesh) =>
+  !Array.isArray(mesh.material) && mesh.material.uuid === mesh.userData.builtMaterial;
+
+// Gives the mesh the material. With none, the one its last build gave it makes way for a plain one like
+// new THREE.Mesh() applies, since A-Frame disposes a removed material. Any other stays: the material
+// component or a consumer put it there.
+const applyMaterial = (mesh: Mesh, material: Material | undefined) => {
+  if (material) mesh.material = material;
+  else if (hasBuiltMaterial(mesh)) mesh.material = new THREE.MeshBasicMaterial();
+  mesh.userData.builtMaterial = material?.uuid;
+};
+
 // Reuses the element's mesh across rebuilds. Replaced geometry is freed, since three.js only
 // releases GPU buffers on dispose(). The material comes from the element, then its parent, then the
-// fallback; with none found, the mesh keeps the one it has, which on a first build without one is the
-// default new THREE.Mesh() applies.
+// fallback.
 const applyMesh = ({ el, geom, fallbackMaterial }: MeshOptions) => {
-  const material = getMaterial(el) ?? getMaterial(el.parentEl) ?? fallbackMaterial;
-  const mesh = el.getObject3D(MESH);
-  if (isMesh(mesh)) {
-    if (mesh.geometry !== geom) mesh.geometry.dispose();
-    mesh.geometry = geom;
-    if (material) mesh.material = material;
-  } else {
-    el.setObject3D(MESH, new THREE.Mesh(geom, material));
-  }
+  const built = el.getObject3D(MESH);
+  const mesh = isMesh(built) ? built : new THREE.Mesh(geom);
+  if (mesh.geometry !== geom) mesh.geometry.dispose();
+  mesh.geometry = geom;
+  applyMaterial(mesh, getMaterial(el) ?? getMaterial(el.parentEl) ?? fallbackMaterial);
+  if (mesh !== built) el.setObject3D(MESH, mesh);
 };
 
 // Every number and boolean in the options, at any depth and in order, with booleans as 0 and 1.

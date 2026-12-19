@@ -2,12 +2,11 @@ import type { Component } from '../types/aframe';
 import type { WallData, WallEl } from '../types/elements';
 import { removeMesh } from '../builders/helpers/mesh';
 import { checkParent, rebuildParent } from './helpers/hierarchy';
-import { isMaterialRemoval } from './helpers/material';
-import { isTransformChange } from './helpers/transforms';
+import { onMaterialSwap } from './helpers/material';
+import { onTransformChange } from './helpers/transforms';
 
 interface WallComponent extends Component<WallData, WallEl> {
-  _onTransformChanged: (event: Event) => void;
-  _onMaterialRemoved: (event: Event) => void;
+  _stopListening: (() => void)[];
 }
 
 AFRAME.registerComponent<WallComponent>('room-wall', {
@@ -18,15 +17,12 @@ AFRAME.registerComponent<WallComponent>('room-wall', {
   init: function () {
     checkParent(this.el, 'a-room');
 
-    this._onTransformChanged = (event) => {
-      if (isTransformChange(event)) rebuildParent(this.el);
+    const rebuild = () => {
+      rebuildParent(this.el);
     };
-    this.el.addEventListener('componentchanged', this._onTransformChanged);
     // A removed material component leaves a plain material on the mesh; the rebuild puts the room's back.
-    this._onMaterialRemoved = (event) => {
-      if (isMaterialRemoval(event)) rebuildParent(this.el);
-    };
-    this.el.addEventListener('componentremoved', this._onMaterialRemoved);
+    // The surfaces of the wall's portals can inherit its material too.
+    this._stopListening = [onTransformChange(this.el, rebuild), onMaterialSwap(this.el, rebuild)];
   },
   update: function () {
     rebuildParent(this.el);
@@ -37,8 +33,7 @@ AFRAME.registerComponent<WallComponent>('room-wall', {
   },
   // A-Frame calls this when the wall leaves the document, so the room rebuilds without it.
   remove: function () {
-    this.el.removeEventListener('componentchanged', this._onTransformChanged);
-    this.el.removeEventListener('componentremoved', this._onMaterialRemoved);
+    for (const stop of this._stopListening) stop();
     removeMesh(this.el);
     rebuildParent(this.el);
   }

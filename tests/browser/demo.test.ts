@@ -415,6 +415,86 @@ test.describe('the grey rooms\' doors', () => {
   });
 });
 
+test.describe('inherited materials', () => {
+  // Each matched element's mesh's material: its type and color.
+  const materials = (page: Page, selector: string) => page.evaluate(
+    elSelector => [...document.querySelectorAll<Entity>(elSelector)].map((el) => {
+      const material = (el.getObject3D('mesh') as Mesh).material as MeshStandardMaterial;
+      return `${material.type} ${material.color.getHexString()}`;
+    }),
+    selector
+  );
+  const fourWalls = (material: string) => Array.from({ length: 4 }, () => material);
+  const GREY = fourWalls('MeshStandardMaterial bdbdbd');
+
+  test('follow a room that switches to another shader and back', async ({ page }) => {
+    await openDemo(page);
+
+    const before = await materials(page, '#tightNear a-wall');
+    await clickCheckAndRebuild(page, 'Switch the grey room beside this to a flat orange material. Its walls should turn orange.');
+    const orange = await materials(page, '#tightNear a-wall');
+    await clickCheckAndRebuild(page, 'Switch the orange room back to its grey material. Its walls should turn grey.');
+    const back = await materials(page, '#tightNear a-wall');
+
+    expect(before).toEqual(GREY);
+    expect(orange).toEqual(fourWalls('MeshBasicMaterial f77f00'));
+    expect(back).toEqual(GREY);
+  });
+
+  test('turn plain white when the room\'s is removed, and come back with it', async ({ page }) => {
+    await openDemo(page);
+
+    await clickCheckAndRebuild(page, 'Remove the material of the grey room beside this. Its walls should turn plain white.');
+    const removed = await materials(page, '#tightFar a-wall');
+    await clickCheckAndRebuild(page, 'Give the white room its grey material back. Its walls should turn grey.');
+    const back = await materials(page, '#tightFar a-wall');
+
+    expect(removed).toEqual(fourWalls('MeshBasicMaterial ffffff'));
+    expect(back).toEqual(GREY);
+  });
+
+  test('reach a window\'s surfaces from the wall its from opening is in', async ({ page }) => {
+    const windowSurfaces = 'a-portal[from="#blueWindow"] > *';
+    await openDemo(page);
+
+    const before = await materials(page, windowSurfaces);
+    const builds = await page.evaluate(() => {
+      document.getElementById('blueWindow')?.parentElement?.setAttribute('material', 'color: #ff0000');
+      return window.buildCount;
+    });
+    await page.waitForFunction(count => window.buildCount > count, builds);
+
+    expect(before).toEqual(Array.from({ length: 3 }, () => 'MeshStandardMaterial a8d4ff'));
+    expect(await materials(page, windowSurfaces)).toEqual(Array.from({ length: 3 }, () => 'MeshStandardMaterial ff0000'));
+  });
+
+  test('follow a color that changes every frame without a rebuild', async ({ page }) => {
+    await openDemo(page);
+    await nextFrames(page, 30);
+
+    const builds = await page.evaluate(() => window.buildCount);
+    // Long enough for A-Frame, which reports changes to a component at most every 200 ms, to report several.
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      const roomEl = document.getElementById('tightNear');
+      const start = performance.now();
+      let frame = 0;
+      const step = () => {
+        if (performance.now() - start > 700) {
+          roomEl?.setAttribute('material', 'color: #0000ff');
+          setTimeout(resolve, 300);
+          return;
+        }
+        roomEl?.setAttribute('material', `color: rgb(0, ${String(frame++ % 256)}, 0)`);
+        requestAnimationFrame(step);
+      };
+      step();
+    }));
+
+    expect(await materials(page, '#tightNear a-wall')).toEqual(fourWalls('MeshStandardMaterial 0000ff'));
+    expect(await page.evaluate(() => window.buildCount)).toBe(builds);
+  });
+});
+
 test('builds a room added before its walls once it has three, and logs that it waited only once', async ({ page }) => {
   const errors = collectErrors(page);
   await openDemo(page);

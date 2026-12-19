@@ -99,7 +99,7 @@ An error while building one room or portal is logged the same way, and the rest 
 
 ### Shorthands
 
-If an `a-wall` has no `material` component, it inherits from its parent `a-room`. If an `a-floor`, `a-ceiling`, or `a-sides` has no `material`, it inherits in order from: its parent `a-portal`, then the `from` opening's wall, then the `from` opening's room. A `material` set on an element at runtime, including one that inherited until then, applies to its mesh right away. Removing an element's `material` brings back the one it inherits.
+If an `a-wall` has no `material` component, it inherits from its parent `a-room`. If an `a-floor`, `a-ceiling`, or `a-sides` has no `material`, it inherits in order from: its parent `a-portal`, then the `from` opening's wall, then the `from` opening's room. A `material` set on an element at runtime, including one that inherited until then, applies to its mesh right away, and the surfaces that inherit from that element take it too. Removing an element's `material` brings back the one it inherits. A surface with nothing left to inherit turns plain white.
 
 If an `a-wall` has no `height` attribute, it inherits from its parent `a-room`'s `height`. The default room height is `2.4m`.
 

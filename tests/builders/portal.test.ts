@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import type { Material } from 'three';
 import type { BuildingEl, BuildState } from '../../src/types/elements';
 import { buildPortal } from '../../src/builders/portal';
 import { assertDefined } from '../../src/utils/assert';
@@ -21,6 +22,25 @@ const makeBuiltPortal = ({ children = [] as BuildingEl[], recorded = { from: tru
 };
 
 describe('buildPortal', () => {
+  it('takes its surfaces\' material from the surface, the portal, the from wall, then the from room', () => {
+    // Arrange
+    const floorChild = makePortalChild({ type: 'floor' });
+    const { portal, state, from, fromRoom } = makeBuiltPortal({ children: [floorChild] });
+    const owners = [floorChild, portal, assertDefined(from.parentEl, 'from wall'), fromRoom];
+    for (const el of owners) el.components.material = { material: new THREE.MeshBasicMaterial() };
+    const materials = owners.map(el => el.components.material?.material);
+
+    // Act: each build finds the owners ahead of the next one without a material
+    const used = owners.map((el) => {
+      buildPortal(portal, state);
+      delete el.components.material;
+      return meshOf(floorChild).material;
+    });
+
+    // Assert
+    expect(used.map(material => materials.indexOf(material as Material))).toEqual([0, 1, 2, 3]);
+  });
+
   it('frees the previous surface geometry when rebuilt', () => {
     // Arrange
     const floorChild = makePortalChild({ type: 'floor' });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fireComponentChanged, fireComponentRemoved, makePortalComp, makeSceneEl, registeredComponent } from '../utils/mocks';
+import { fireComponentChanged, makePortalComp, makeSceneEl, registeredComponent, setMaterial } from '../utils/mocks';
 import '../../src/components/portal';
 
 afterEach(() => vi.restoreAllMocks());
@@ -35,21 +35,10 @@ describe('room-portal', () => {
       expect(updatePortal).not.toHaveBeenCalled();
       expect(queuePortal).not.toHaveBeenCalled();
     });
-
-    it('registers componentchanged listener', () => {
-      // Arrange
-      const comp = makePortalComp();
-
-      // Act
-      registeredComponent('room-portal').init.call(comp);
-
-      // Assert
-      expect(comp.el._listeners.componentchanged).toBeDefined();
-    });
   });
 
-  describe('componentchanged listener', () => {
-    it('calls queuePortal when a transform prop changes', () => {
+  describe('listeners', () => {
+    it('queue the portal when it moves', () => {
       // Arrange
       const queuePortal = vi.fn();
       const sceneEl = makeSceneEl({ building: { queuePortal } });
@@ -63,7 +52,7 @@ describe('room-portal', () => {
       expect(queuePortal).toHaveBeenCalledWith(comp.el);
     });
 
-    it('does not call queuePortal when a non-transform prop changes', () => {
+    it('queue the portal when its material is swapped', () => {
       // Arrange
       const queuePortal = vi.fn();
       const sceneEl = makeSceneEl({ building: { queuePortal } });
@@ -71,29 +60,26 @@ describe('room-portal', () => {
       registeredComponent('room-portal').init.call(comp);
 
       // Act
-      fireComponentChanged(comp.el, 'color');
+      setMaterial(comp.el, new THREE.MeshBasicMaterial());
+
+      // Assert
+      expect(queuePortal).toHaveBeenCalledExactlyOnceWith(comp.el);
+    });
+
+    it('stop once the portal is removed', () => {
+      // Arrange
+      const queuePortal = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queuePortal } });
+      const comp = makePortalComp({ sceneEl });
+      registeredComponent('room-portal').init.call(comp);
+      registeredComponent('room-portal').remove.call(comp);
+
+      // Act
+      fireComponentChanged(comp.el, 'position');
+      setMaterial(comp.el, new THREE.MeshBasicMaterial());
 
       // Assert
       expect(queuePortal).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('componentremoved listener', () => {
-    it.each([
-      { removed: 'material', builds: 1 },
-      { removed: 'shadow', builds: 0 }
-    ])('queues the portal $builds times when $removed is removed', ({ removed, builds }) => {
-      // Arrange
-      const queuePortal = vi.fn();
-      const sceneEl = makeSceneEl({ building: { queuePortal } });
-      const comp = makePortalComp({ sceneEl });
-      registeredComponent('room-portal').init.call(comp);
-
-      // Act
-      fireComponentRemoved(comp.el, removed);
-
-      // Assert
-      expect(queuePortal).toHaveBeenCalledTimes(builds);
     });
   });
 
@@ -150,20 +136,6 @@ describe('room-portal', () => {
   });
 
   describe('remove', () => {
-    it('removes its listeners', () => {
-      // Arrange
-      const comp = makePortalComp();
-      registeredComponent('room-portal').init.call(comp);
-      const removeSpy = vi.spyOn(comp.el, 'removeEventListener');
-
-      // Act
-      registeredComponent('room-portal').remove.call(comp);
-
-      // Assert
-      expect(removeSpy).toHaveBeenCalledWith('componentchanged', comp._onTransformChanged);
-      expect(removeSpy).toHaveBeenCalledWith('componentremoved', comp._onMaterialRemoved);
-    });
-
     it('tells the building system the portal is gone', () => {
       // Arrange
       const removePortal = vi.fn();

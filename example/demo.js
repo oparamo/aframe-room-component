@@ -280,6 +280,29 @@ addToggle({
   }
 });
 
+// Another shader means a new material object, which the walls have to be given.
+const GREY_WALLS = { shader: 'standard', color: '#BDBDBD' };
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 2 1.9',
+  label: 'Switch the grey room beside this to a flat orange material. Its walls should turn orange.',
+  onLabel: 'Switch the orange room back to its grey material. Its walls should turn grey.',
+  action: (on) => {
+    const material = on ? { shader: 'flat', color: '#F77F00' } : GREY_WALLS;
+    byId('tightNear').setAttribute('material', material);
+  }
+});
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 2 4.5',
+  label: 'Remove the material of the grey room beside this. Its walls should turn plain white.',
+  onLabel: 'Give the white room its grey material back. Its walls should turn grey.',
+  action: (on) => {
+    if (on) byId('tightFar').removeAttribute('material');
+    else byId('tightFar').setAttribute('material', GREY_WALLS);
+  }
+});
+
 // Each wall arrives half a second after the last, as when a page loads its layout piece by piece.
 const BLACK_CORNERS = ['3 0 7', '6 0 7', '6 0 9', '3 0 9'];
 const addWallsInTurn = (room, [position, ...rest]) => {

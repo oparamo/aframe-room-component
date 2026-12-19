@@ -322,18 +322,17 @@ const makeEl = ({
   sceneEl = null,
   attrs = {}
 }: ElOptions = {}) => {
-  const listeners: ListenerLog['_listeners'] = {};
-  const el = Object.assign(makeBuildingEl({ localName: tag, data: attrs }), {
+  const events = new EventTarget();
+  return Object.assign(makeBuildingEl({ localName: tag, data: attrs }), {
     parentEl: parentTag
       ? { localName: parentTag, components: parentComponents, getAttribute: (a: string) => parentAttrs[a] ?? null }
       : null,
     sceneEl: sceneEl ?? makeSceneEl(),
     children,
-    _listeners: listeners,
-    addEventListener (event: string, cb: EventListener) { listeners[event] = cb; },
-    removeEventListener: vi.fn()
-  });
-  return el as unknown as BuildingEl & ListenerLog;
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    dispatchEvent: events.dispatchEvent.bind(events)
+  }) as unknown as BuildingEl;
 };
 
 // Runs requestAnimationFrame callbacks synchronously, so a test can assert on the build they schedule.
@@ -342,19 +341,24 @@ const immediateAnimationFrame = () => vi.fn((callback: FrameRequestCallback) => 
   return 0;
 });
 
-// Fires the componentchanged listener the component registered, as A-Frame would.
-const fireComponentEvent = (el: ListenerLog, type: 'componentchanged' | 'componentremoved', name: string) => {
-  const listener = el._listeners[type];
-  if (!listener) throw new Error(`No ${type} listener registered.`);
-  listener(new CustomEvent(type, { detail: { name } }));
+// Reports a change to the named component, as A-Frame would.
+const fireComponentChanged = (el: Entity, name: string) => {
+  el.dispatchEvent(new CustomEvent('componentchanged', { detail: { name } }));
 };
 
-const fireComponentChanged = (el: ListenerLog, name: string) => {
-  fireComponentEvent(el, 'componentchanged', name);
+const materialEventFor = (el: Entity, material: Material | undefined) => {
+  if (!material) return 'componentremoved';
+  if (el.components.material) return 'componentchanged';
+  return 'componentinitialized';
 };
 
-const fireComponentRemoved = (el: ListenerLog, name: string) => {
-  fireComponentEvent(el, 'componentremoved', name);
+// Gives the element's material component this material, or removes the component when there is none, and
+// reports it as A-Frame would.
+const setMaterial = (el: Entity, material?: Material) => {
+  const type = materialEventFor(el, material);
+  if (material) el.components.material = { material };
+  else delete el.components.material;
+  el.dispatchEvent(new CustomEvent(type, { detail: { name: 'material' } }));
 };
 
 interface SurfaceElOptions {
@@ -454,20 +458,14 @@ const makeCollisionComponent = (el: ReturnType<typeof makeCollisionEl>, data = {
 
 interface CompOptions extends ElOptions { data?: object }
 
-// A component instance as A-Frame builds it: the definition's methods plus el and data. init stores
-// handlers such as _onTransformChanged and _onMaterialRemoved on it.
-type MockComp<El> = Hooks & {
-  el: El & ListenerLog;
-  data: object;
-  _onTransformChanged?: EventListener;
-  _onMaterialRemoved?: EventListener;
-};
+// A component instance as A-Frame builds it: the definition's methods plus el and data.
+type MockComp<El> = Hooks & { el: El; data: object };
 
 interface CompTarget { name: string; tag: string; parentTag: string }
 
 const makeComp = <El extends BuildingEl>({ name, tag, parentTag }: CompTarget, { data = {}, ...elOpts }: CompOptions = {}): MockComp<El> => ({
   ...registeredComponent(name),
-  el: makeEl({ tag, parentTag, ...elOpts }) as El & ListenerLog,
+  el: makeEl({ tag, parentTag, ...elOpts }) as El,
   data
 });
 
@@ -490,7 +488,6 @@ const makePortalComp = (opts?: CompOptions) =>
 export {
   fake,
   fireComponentChanged,
-  fireComponentRemoved,
   immediateAnimationFrame,
   installAframeMock,
   loadScene,
@@ -522,5 +519,6 @@ export {
   makeWallComp,
   registeredComponent,
   registeredPrimitive,
-  registeredSystem
+  registeredSystem,
+  setMaterial
 };
