@@ -35,8 +35,8 @@ interface ComponentDataMap extends Record<`room-${SurfaceType}`, SurfaceData> {
 
 // What the builders read and write between passes. The room-building system owns it.
 interface BuildState {
-  // The portal using each opening, kept current by the portal component.
-  portalOf: WeakMap<OpeningEl, PortalEl>;
+  // The portals whose from or to names each opening, in the order they claimed it. The first uses it.
+  portalsOf: WeakMap<OpeningEl, PortalEl[]>;
   // The world-space corners of each opening that fits its wall, as of its room's last build. A portal
   // joins its two openings, and their walls get their holes, only when both have corners.
   cornersOf: WeakMap<OpeningEl, OpeningCorners>;
@@ -51,10 +51,12 @@ interface BuildingSystem extends System<BuildingScene> {
   state: BuildState;
   // Each room's and portal's world matrix when its tick last looked, from its first build on.
   seenMatrixOf: WeakMap<Entity, Matrix4>;
-  // Walls' positions as of their room's last build.
+  // Walls' positions after the last pass that took their room.
   builtPositionOf: WeakMap<WallEl, Vector3>;
-  // Rooms the system hid until their first build.
+  // Rooms the system hid until the first pass that takes them.
   hiddenRooms: WeakSet<RoomEl>;
+  // What was last logged about each room and portal that couldn't be built.
+  loggedOf: WeakMap<Entity, string>;
   tick(): void;
   hideUntilBuilt(roomEl: RoomEl): void;
   queueRoom(roomEl: RoomEl): void;
@@ -69,6 +71,9 @@ interface BuildingSystem extends System<BuildingScene> {
   hasWallMoved(wallEl: WallEl): boolean;
   _runPass(): void;
   _takeQueued(): { rooms: RoomEl[]; portals: PortalEl[] };
+  _buildPortal(portalEl: PortalEl): boolean;
+  _buildSafely<T>(el: Entity, step: () => T): T | null;
+  _logOnce(el: Entity, messages: string[], error?: unknown): void;
   _portalsIn(roomEl: RoomEl): PortalEl[];
   _show(roomEl: RoomEl): void;
   _recordPlaces(rooms: RoomEl[], portals: PortalEl[]): void;

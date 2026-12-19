@@ -7,19 +7,8 @@ import { isTransformChange } from './helpers/transforms';
 interface RoomComponent extends Component<RoomData, RoomEl> {
   _onTransformChanged: (event: Event) => void;
   _onMaterialRemoved: (event: Event) => void;
-  // Why the room can't be built, from its markup when it initialized; null when it can.
-  _shapeError: string | null;
   rebuild(): void;
 }
-
-// Why the room's dimensions and wall count don't fit together, or null when they do.
-const roomShapeError = ({ width, length }: RoomData, wallCount: number): string | null => {
-  const dimensions = [width, length].filter(Boolean).length;
-  if (dimensions === 1) return 'WIDTH needs LENGTH, and LENGTH needs WIDTH';
-  if (dimensions === 2 && wallCount !== 4) return 'with WIDTH and LENGTH it must have four walls';
-  if (dimensions === 0 && wallCount < 3) return 'it needs at least 3 walls';
-  return null;
-};
 
 // A width/length room places its walls itself, so a position written on one has no effect.
 const warnAuthoredPositions = (roomEl: RoomEl) => {
@@ -36,13 +25,8 @@ AFRAME.registerComponent<RoomComponent>('room', {
     length: { type: 'number' }
   },
   init: function () {
-    this._shapeError = roomShapeError(this.data, wallsOf(this.el).length);
-    if (this._shapeError) {
-      console.error(`${nameOf(this.el)} was not built: ${this._shapeError}.`, this.el);
-    } else if (this.el.object3D.visible) {
-      // Markup's visible="false" has already applied, since A-Frame initializes visible first.
-      this.el.sceneEl.systems['room-building']?.hideUntilBuilt(this.el);
-    }
+    // Markup's visible="false" has already applied, since A-Frame initializes visible first.
+    if (this.el.object3D.visible) this.el.sceneEl.systems['room-building']?.hideUntilBuilt(this.el);
     if (this.data.width && this.data.length) warnAuthoredPositions(this.el);
 
     this._onTransformChanged = (event) => {
@@ -65,7 +49,6 @@ AFRAME.registerComponent<RoomComponent>('room', {
   },
   // Public: queues this room, and the portals connected to it, for the next build pass.
   rebuild: function () {
-    if (this._shapeError) return;
     this.el.sceneEl.systems['room-building']?.queueRoom(this.el);
   },
   remove: function () {

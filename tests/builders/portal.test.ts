@@ -69,62 +69,72 @@ describe('buildPortal', () => {
   it.each([
     { end: 'from', recorded: { from: false, to: true } },
     { end: 'to', recorded: { from: true, to: false } }
-  ])('logs an error and does nothing when the $end corners are missing', ({ recorded }) => {
+  ])('returns a problem and does nothing when the $end corners are missing', ({ end, recorded }) => {
     // Arrange
     const floorChild = makePortalChild({ type: 'floor' });
     const { portal, state } = makeBuiltPortal({ children: [floorChild], recorded });
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     // Act
-    buildPortal(portal, state);
+    const problems = buildPortal(portal, state);
 
     // Assert
-    expect(errorSpy).toHaveBeenCalledOnce();
+    expect(problems).toEqual([`the ${end} opening's room hasn't been built`]);
     expect(floorChild.object3DMap).toEqual({});
+  });
+
+  it('returns no problems when it joins both openings', () => {
+    // Arrange
+    const { portal, state } = makeBuiltPortal();
+
+    // Act / Assert
+    expect(buildPortal(portal, state)).toEqual([]);
   });
 
   it.each([
     { problem: 'from matches no element', from: null },
-    { problem: 'from is <a-wall>, not an <a-opening>', from: makeWall() }
-  ])('logs "$problem"', ({ problem, from }) => {
+    { problem: 'from is <a-wall>, not an <a-opening>', from: makeWall() },
+    { problem: 'the from opening is no longer in the scene', from: Object.assign(makeOpening(), { isConnected: false }) }
+  ])('returns "$problem"', ({ problem, from }) => {
     // Arrange
     const { portal, state } = makeBuiltPortal();
     Object.assign(assertDefined(portal.getAttribute('room-portal'), 'portal data'), { from });
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    // Act
-    buildPortal(portal, state);
-
-    // Assert
-    expect(errorSpy).toHaveBeenCalledExactlyOnceWith(`<a-portal> was not built: ${problem}.`, portal);
+    // Act / Assert
+    expect(buildPortal(portal, state)).toEqual([problem]);
   });
 
-  it('logs each end it cannot join, naming the portal by id', () => {
+  it('returns a problem for each end it cannot join', () => {
     // Arrange
     const { portal, state } = makeBuiltPortal({ recorded: { from: false, to: false } });
-    portal.id = 'my-portal';
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    // Act
-    buildPortal(portal, state);
-
-    // Assert
-    expect(errorSpy).toHaveBeenNthCalledWith(1, '#my-portal was not built: the from opening\'s room hasn\'t been built.', portal);
-    expect(errorSpy).toHaveBeenNthCalledWith(2, '#my-portal was not built: the to opening\'s room hasn\'t been built.', portal);
+    // Act / Assert
+    expect(buildPortal(portal, state)).toEqual([
+      'the from opening\'s room hasn\'t been built', 'the to opening\'s room hasn\'t been built'
+    ]);
   });
 
-  it('logs only the end whose opening its room couldn\'t cut', () => {
+  it('returns only the end whose opening its room couldn\'t cut', () => {
     // Arrange: the to opening fits its own wall, so it has corners
     const { portal, state, from } = makeBuiltPortal({ recorded: { from: false, to: true } });
-    portal.id = 'my-portal';
     state.problemOf.set(from, 'is wider than its wall');
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Act / Assert
+    expect(buildPortal(portal, state)).toEqual(['the from opening is wider than its wall']);
+  });
+
+  it('leaves an opening to the portal that claimed it first, and names that portal', () => {
+    // Arrange
+    const floorChild = makePortalChild({ type: 'floor' });
+    const { portal, state, from } = makeBuiltPortal({ children: [floorChild] });
+    const first = Object.assign(makePortal(), { id: 'first' });
+    state.portalsOf.set(from, [first, portal]);
 
     // Act
-    buildPortal(portal, state);
+    const problems = buildPortal(portal, state);
 
     // Assert
-    expect(errorSpy).toHaveBeenCalledExactlyOnceWith('#my-portal was not built: the from opening is wider than its wall.', portal);
+    expect(problems).toEqual(['the from opening is already used by #first']);
+    expect(floorChild.object3DMap).toEqual({});
   });
 
   it('takes down its surfaces when an opening couldn\'t be cut', () => {
@@ -133,7 +143,6 @@ describe('buildPortal', () => {
     const { portal, state, from } = makeBuiltPortal({ children: [floorChild] });
     buildPortal(portal, state);
     state.problemOf.set(from, 'overlaps an earlier opening on its wall');
-    vi.spyOn(console, 'error').mockImplementation(() => {});
 
     // Act
     buildPortal(portal, state);
@@ -164,7 +173,6 @@ describe('buildPortal', () => {
     const { portal, state } = makeBuiltPortal({ children: [floorChild] });
     buildPortal(portal, state);
     state.cornersOf = new WeakMap();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
 
     // Act
     buildPortal(portal, state);

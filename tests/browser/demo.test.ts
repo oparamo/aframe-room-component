@@ -50,6 +50,15 @@ const openDemo = async (page: Page) => {
   await page.waitForFunction(() => window.buildCount > 0);
 };
 
+// The page's console errors, filled in as they are logged from now on.
+const collectErrors = (page: Page) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return errors;
+};
+
 // Resolves after the given number of animation frames, so A-Frame has ticked and rendered.
 const nextFrames = (page: Page, count: number) => page.evaluate(frames => new Promise<void>((resolve) => {
   let left = frames;
@@ -237,11 +246,8 @@ const walkInto = async (page: Page, from: Point, to: Point) => {
 };
 
 test('loads with only the console errors the demo makes on purpose', async ({ page }) => {
-  const errors: string[] = [];
+  const errors = collectErrors(page);
   const pageErrors: Error[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
   page.on('pageerror', error => pageErrors.push(error));
 
   await openDemo(page);
@@ -330,6 +336,108 @@ test.describe('the grey rooms\' doors', () => {
     expect(await crossAt(page, 4)).toBe('stopped');
     expect(pageErrors).toEqual([]);
   });
+
+  test('open again when the far room is replaced and the door\'s to is set again', async ({ page }) => {
+    await openDemo(page);
+
+    // The room and the portal are changed in separate passes, as when the room loads first.
+    await page.evaluate(async () => {
+      const passed = () => new Promise((resolve) => {
+        document.querySelector('a-scene')?.addEventListener('room-building-complete', resolve, { once: true });
+      });
+      const room = document.getElementById('tightFar');
+      const replacement = document.createElement('template');
+      replacement.innerHTML = room?.outerHTML ?? '';
+      const lot = room?.parentElement;
+      room?.remove();
+      await passed();
+      lot?.append(replacement.content);
+      await passed();
+      document.getElementById('tightDoor')?.setAttribute('to', '#tightFarDoor');
+      await passed();
+    });
+
+    expect(await greyFloors(page)).toEqual([true, false]);
+    expect(await crossAt(page, 4)).toBe('through');
+  });
+
+  test('close when the far room loses two walls, and open when it gets them back', async ({ page }) => {
+    const errors = collectErrors(page);
+    await openDemo(page);
+    const farMeshes = () => page.evaluate(() => [...document.querySelectorAll<Entity>('#tightFar > *')]
+      .filter(el => el.getObject3D('mesh')).length);
+
+    await clickCheckAndRebuild(page, 'Remove two walls of the grey room beside this. The room should disappear and its door close.');
+    const down = { meshes: await farMeshes(), floors: await greyFloors(page), end: await crossAt(page, 4) };
+    await clickCheckAndRebuild(page, 'Put the two walls back. The room and its door should return.');
+    const back = { meshes: await farMeshes(), floors: await greyFloors(page), end: await crossAt(page, 4) };
+
+    expect(down).toEqual({ meshes: 0, floors: [false, false], end: 'stopped' });
+    expect(back).toEqual({ meshes: 5, floors: [true, false], end: 'through' });
+    expect(errors.filter(text => text.includes('#tightFar was not built'))).toHaveLength(1);
+  });
+
+  test('stay with the first portal that names their openings until it is removed', async ({ page }) => {
+    const errors = collectErrors(page);
+    await openDemo(page);
+    const hasGreenFloor = () => page.evaluate(
+      () => document.querySelector<Entity>('#greenPortal a-floor')?.getObject3D('mesh') !== undefined
+    );
+
+    await clickCheckAndRebuild(page, 'Add a green-floored portal to an opening the red-floored door uses. It should only log an error.');
+    const shared = { floors: await greyFloors(page), green: await hasGreenFloor(), end: await crossAt(page, 4) };
+    const builds = await page.evaluate(() => {
+      document.getElementById('tightDoor')?.remove();
+      return window.buildCount;
+    });
+    await page.waitForFunction(before => window.buildCount > before, builds);
+
+    expect(shared).toEqual({ floors: [true, false], green: false, end: 'through' });
+    expect(await hasGreenFloor()).toBe(true);
+    expect(await crossAt(page, 5.2)).toBe('through');
+    expect(errors.filter(text => text.startsWith('#greenPortal'))).toEqual([
+      expect.stringContaining('the from opening is already used by #tightDoor.'),
+      expect.stringContaining('the to opening is already used by #tightDoor.')
+    ]);
+  });
+});
+
+test('builds a room added before its walls once it has three, and logs that it waited only once', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openDemo(page);
+  const builtWalls = (count: number) => page.waitForFunction(
+    wanted => [...document.querySelectorAll<Entity>('#blackRoom a-wall')].filter(el => el.getObject3D('mesh')).length === wanted, count
+  );
+
+  await clickCheck(page, 'Add a black room one wall at a time. It should appear with its third wall and grow with its fourth.');
+  await builtWalls(3);
+  await builtWalls(4);
+
+  expect(errors.filter(text => text.includes('#blackRoom'))).toEqual([
+    expect.stringContaining('#blackRoom was not built: it needs at least 3 walls.')
+  ]);
+});
+
+test('logs nothing more while a portal it already reported moves', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openDemo(page);
+  await nextFrames(page, 5);
+  const before = errors.length;
+
+  const builds = await page.evaluate(() => window.buildCount);
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    const portal = document.querySelector<Entity>('#typoPortal');
+    let left = 20;
+    const step = () => {
+      if (portal) portal.object3D.position.x += 0.01;
+      if (--left > 0) requestAnimationFrame(step);
+      else resolve();
+    };
+    step();
+  }));
+
+  expect(await page.evaluate(() => window.buildCount)).toBeGreaterThan(builds + 5);
+  expect(errors).toHaveLength(before);
 });
 
 test('stops rebuilding once the scene has loaded', async ({ page }) => {

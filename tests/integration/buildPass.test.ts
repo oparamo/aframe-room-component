@@ -3,7 +3,7 @@ import type { BuildingEl, PortalEl, RoomEl, WallEl } from '../../src/types/eleme
 import { childrenNamed, dataOf, openingsOf, wallsOf } from '../../src/builders/helpers/structure';
 import { assertDefined } from '../../src/utils/assert';
 import { meshOf } from '../utils/meshes';
-import { makeSystem, makeTwoRooms } from '../utils/mocks';
+import { makePortal, makePortalChild, makeRoom, makeSystem, makeTwoRooms, makeWall } from '../utils/mocks';
 import '../../src/systems/building';
 
 // The building system with the real builders, on two rooms joined by a door at x = 1 and a window at x = 3.
@@ -127,6 +127,121 @@ describe('a portal with a missing end', () => {
   });
 });
 
+describe('two portals on one opening', () => {
+  // Adds a second portal from the door's near opening to the window's far one, after the window is gone.
+  const addSecondPortal = ({ system, door, window }: ReturnType<typeof makeBuiltScene>) => {
+    const { to: windowTo } = dataOf(window, 'room-portal');
+    const { from: doorFrom } = dataOf(door, 'room-portal');
+    system.removePortal(window);
+    const second = makePortal({ from: doorFrom, to: windowTo, at: { x: 3, z: 5 }, children: [makePortalChild({ type: 'floor' })] });
+    system.updatePortal(second, {});
+    system.tick();
+    return second;
+  };
+
+  it('leaves the opening to the first portal and the second one\'s other end solid', () => {
+    // Arrange
+    const scene = makeBuiltScene();
+
+    // Act
+    const second = addSecondPortal(scene);
+
+    // Assert
+    expect([isSolidAt(scene.nearWall, 1), isSolidAt(scene.farWall, 1)]).toEqual([false, false]);
+    expect(isSolidAt(scene.farWall, 3)).toBe(true);
+    expect([hasTunnel(scene.door), hasTunnel(second)]).toEqual([true, false]);
+  });
+
+  it('gives the opening to the second portal when the first is removed', () => {
+    // Arrange
+    const scene = makeBuiltScene();
+    const second = addSecondPortal(scene);
+
+    // Act
+    scene.system.removePortal(scene.door);
+    scene.system.tick();
+
+    // Assert: the opening has moved from the door at x = 1 to the second portal at x = 3
+    expect([isSolidAt(scene.nearWall, 1), isSolidAt(scene.farWall, 1)]).toEqual([true, true]);
+    expect([isSolidAt(scene.nearWall, 3), isSolidAt(scene.farWall, 3)]).toEqual([false, false]);
+    expect(hasTunnel(second)).toBe(true);
+  });
+
+  it('gives the opening to the second portal when the first is pointed elsewhere', () => {
+    // Arrange
+    const scene = makeBuiltScene();
+    const second = addSecondPortal(scene);
+    const data = dataOf(scene.door, 'room-portal');
+    const previous = { ...data };
+    Object.assign(data, { from: null });
+
+    // Act
+    scene.system.updatePortal(scene.door, previous);
+    scene.system.tick();
+
+    // Assert
+    expect([isSolidAt(scene.nearWall, 3), isSolidAt(scene.farWall, 3)]).toEqual([false, false]);
+    expect([hasTunnel(scene.door), hasTunnel(second)]).toEqual([false, true]);
+  });
+});
+
+describe('a room whose shape stops fitting', () => {
+  const hasMesh = (el: BuildingEl) => el.getObject3D('mesh') !== undefined;
+  const positionsOf = (roomEl: RoomEl) => wallsOf(roomEl).map(wallEl => wallEl.object3D.position.toArray());
+
+  it('comes down and closes the doorways into it when walls are removed', () => {
+    // Arrange
+    const { system, far, nearWall, door, window } = makeBuiltScene();
+    Object.assign(far, { children: [...far.children].filter(childEl => !wallsOf(far).slice(2).includes(childEl as WallEl)) });
+
+    // Act
+    system.queueRoom(far);
+    system.tick();
+
+    // Assert
+    expect([...far.children].filter(childEl => hasMesh(childEl as BuildingEl))).toEqual([]);
+    expect([isSolidAt(nearWall, 1), isSolidAt(nearWall, 3)]).toEqual([true, true]);
+    expect([hasTunnel(door), hasTunnel(window)]).toEqual([false, false]);
+  });
+
+  it('builds again, doorways included, once its walls are back', () => {
+    // Arrange
+    const { system, far, nearWall, farWall, door, window } = makeBuiltScene();
+    const children = [...far.children];
+    Object.assign(far, { children: children.slice(0, 2) });
+    system.queueRoom(far);
+    system.tick();
+
+    // Act
+    Object.assign(far, { children });
+    system.queueRoom(far);
+    system.tick();
+
+    // Assert
+    expect(children.every(childEl => hasMesh(childEl as BuildingEl))).toBe(true);
+    expect([nearWall, farWall].flatMap(wallEl => [isSolidAt(wallEl, 1), isSolidAt(wallEl, 3)])).toEqual([false, false, false, false]);
+    expect([hasTunnel(door), hasTunnel(window)]).toEqual([true, true]);
+  });
+
+  it('moves no wall when a three-wall room gets a width and length', () => {
+    // Arrange
+    const room = makeRoom([makeWall(), makeWall({ x: 4 }), makeWall({ x: 4, z: 4 })]);
+    const system = makeSystem();
+    system.queueRoom(room);
+    system.tick();
+    const before = positionsOf(room);
+    Object.assign(dataOf(room, 'room'), { width: 5, length: 3 });
+
+    // Act
+    system.queueRoom(room);
+    system.tick();
+
+    // Assert
+    expect(positionsOf(room)).toEqual(before);
+    expect(wallsOf(room).some(hasMesh)).toBe(false);
+  });
+});
+
 describe('leaving the document', () => {
   const removeWith = (system: ReturnType<typeof makeSystem>) => (el: BuildingEl) => {
     if (el.localName === 'a-room') system.removeRoom(el);
@@ -139,6 +254,21 @@ describe('leaving the document', () => {
 
     // Act
     leaveDocument(far, removeWith(system));
+    system.tick();
+
+    // Assert
+    expect([isSolidAt(nearWall, 1), isSolidAt(nearWall, 3)]).toEqual([true, true]);
+    expect([hasTunnel(door), hasTunnel(window)]).toEqual([false, false]);
+  });
+
+  it('fills in the near room\'s wall when the far wall holding the openings is removed', () => {
+    // Arrange: the far room keeps three walls, so it still builds
+    const { system, far, nearWall, farWall, door, window } = makeBuiltScene();
+
+    // Act
+    leaveDocument(farWall, removeWith(system));
+    Object.assign(far, { children: [...far.children].filter(childEl => childEl !== farWall) });
+    system.queueRoom(far);
     system.tick();
 
     // Assert

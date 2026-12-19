@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { BuildState, RoomEl, WallEl } from '../../src/types/elements';
 import { capOf, wallsOf } from '../../src/builders/helpers/structure';
-import { buildRoom, placeRoom } from '../../src/builders/room';
+import { buildRoom, placeRoom, roomShapeProblem, takeDownRoom } from '../../src/builders/room';
 import { assertDefined } from '../../src/utils/assert';
 import { meshOf, worldCenter, worldNormals } from '../utils/meshes';
 import {
@@ -24,7 +24,7 @@ const makeWindowRoom = () => {
   const [openingEl, farEl] = [makeOpening(), makeOpening()];
   const portalEl = makePortal({ from: openingEl, to: farEl, at: { x: 2.5 }, height: 1, floorHeight: 0.5 });
   const room = makeRoom([makeWall({ openings: [openingEl] }), makeWall({ x: 5 }), makeWall({ x: 5, z: 5 }), makeWall({ z: 5 })]);
-  return { room, openingEl, farEl, state: makeBuildState({ links: [[openingEl, portalEl]], placed: [farEl] }) };
+  return { room, openingEl, farEl, portalEl, state: makeBuildState({ links: [[openingEl, portalEl], [farEl, portalEl]], placed: [farEl] }) };
 };
 
 const triangleCount = (room: RoomEl) => assertDefined(meshOf(firstWallOf(room)).geometry.getIndex(), 'wall index').count / 3;
@@ -174,7 +174,7 @@ describe('buildRoom', () => {
       // Arrange
       const { room, openingEl, state } = makeWindowRoom();
       placeAndBuild(room, state);
-      state.portalOf.delete(openingEl);
+      state.portalsOf.delete(openingEl);
 
       // Act
       placeAndBuild(room, state);
@@ -242,7 +242,11 @@ describe('buildRoom', () => {
       {
         end: 'matches nothing',
         breakEnd: ({ state, openingEl }: ReturnType<typeof makeWindowRoom>) =>
-          state.portalOf.set(openingEl, makePortal({ from: openingEl, to: null, at: { x: 2.5 } }))
+          state.portalsOf.set(openingEl, [makePortal({ from: openingEl, to: null, at: { x: 2.5 } })])
+      },
+      {
+        end: 'is used by another portal',
+        breakEnd: ({ state, farEl, portalEl }: ReturnType<typeof makeWindowRoom>) => state.portalsOf.set(farEl, [makePortal(), portalEl])
       }
     ])('leaves an opening that fits solid when its portal\'s other end $end', ({ breakEnd }) => {
       // Arrange
@@ -289,7 +293,7 @@ describe('buildRoom', () => {
       const room = makeRoomWithOpenings([openingEl]);
       const state = makeBuildState({ links: [[openingEl, makePortal({ at: { x: 2.5 }, width: 6 })]] });
       placeAndBuild(room, state);
-      state.portalOf.set(openingEl, makePortal({ at: { x: 2.5 } }));
+      state.portalsOf.set(openingEl, [makePortal({ at: { x: 2.5 } })]);
 
       // Act
       placeAndBuild(room, state);
@@ -420,6 +424,72 @@ describe('buildRoom', () => {
       // Assert
       expect(meshOf(floorOf(room))).toBeDefined();
     });
+  });
+});
+
+describe('roomShapeProblem', () => {
+  it.each([
+    { shape: 'only width', data: { width: 5 }, wallCount: 4, problem: 'WIDTH needs LENGTH, and LENGTH needs WIDTH' },
+    { shape: 'only length', data: { length: 5 }, wallCount: 4, problem: 'WIDTH needs LENGTH, and LENGTH needs WIDTH' },
+    { shape: 'two walls', data: {}, wallCount: 2, problem: 'it needs at least 3 walls' },
+    { shape: 'three walls', data: {}, wallCount: 3, problem: null },
+    {
+      shape: 'width, length and three walls', data: { width: 4, length: 6 }, wallCount: 3,
+      problem: 'with WIDTH and LENGTH it must have four walls'
+    },
+    { shape: 'width, length and four walls', data: { width: 4, length: 6 }, wallCount: 4, problem: null }
+  ])('is $problem for a room with $shape', ({ data, wallCount, problem }) => {
+    // Arrange
+    const room = makeRoom(Array.from({ length: wallCount }, () => makeWall()), data);
+
+    // Act / Assert
+    expect(roomShapeProblem(room)).toBe(problem);
+  });
+});
+
+describe('takeDownRoom', () => {
+  it('removes the walls, floor and ceiling and frees their geometry', () => {
+    // Arrange
+    const room = makeSquareRoom();
+    const state = makeBuildState();
+    placeAndBuild(room, state);
+    const surfaces = [...wallsOf(room), floorOf(room), assertDefined(capOf(room, 'ceiling'), 'ceiling')];
+    const disposed = vi.fn();
+    for (const el of surfaces) meshOf(el).geometry.addEventListener('dispose', disposed);
+
+    // Act
+    takeDownRoom(room, state);
+
+    // Assert
+    expect(surfaces.map(el => el.getObject3D('mesh'))).toEqual(surfaces.map(() => undefined));
+    expect(disposed).toHaveBeenCalledTimes(surfaces.length);
+  });
+
+  it('leaves its openings no corners or problem', () => {
+    // Arrange
+    const { room, openingEl, state } = makeWindowRoom();
+    placeAndBuild(room, state);
+    state.problemOf.set(openingEl, 'is wider than its wall');
+
+    // Act
+    takeDownRoom(room, state);
+
+    // Assert
+    expect(state.cornersOf.has(openingEl)).toBe(false);
+    expect(state.problemOf.has(openingEl)).toBe(false);
+  });
+
+  it('copes with a room that was never built and has no caps', () => {
+    // Arrange
+    const room = makeSquareRoom({ caps: [] });
+
+    // Act
+    const takeDown = () => {
+      takeDownRoom(room, makeBuildState());
+    };
+
+    // Assert
+    expect(takeDown).not.toThrow();
   });
 });
 

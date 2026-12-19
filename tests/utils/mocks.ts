@@ -192,7 +192,7 @@ const makePortalChild = ({ type, uvScale = 1 }: PortalChildOptions) =>
 const makePortalSurfaces = () => ['floor', 'ceiling', 'sides'].map(type => makePortalChild({ type }));
 
 interface BuildStateOptions {
-  // The opening each portal uses.
+  // The portal that uses each opening.
   links?: [OpeningEl, PortalEl][];
   // Openings that have corners, as after their rooms were placed.
   placed?: OpeningEl[];
@@ -200,7 +200,7 @@ interface BuildStateOptions {
 
 // Build state as the system keeps it.
 const makeBuildState = ({ links = [], placed = [] }: BuildStateOptions = {}): BuildState => ({
-  portalOf: new WeakMap(links),
+  portalsOf: new WeakMap(links.map(([openingEl, portalEl]) => [openingEl, [portalEl]])),
   cornersOf: new WeakMap(placed.map(openingEl => [openingEl, makeOpeningCorners({ x: 0, width: 1, height: 2 })])),
   problemOf: new WeakMap()
 });

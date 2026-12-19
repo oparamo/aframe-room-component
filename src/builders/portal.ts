@@ -1,8 +1,9 @@
 import type { Material, Vector3 } from 'three';
 import type { Entity } from '../types/aframe';
-import type { BuildingEl, BuildState, PortalEl, WallEl } from '../types/elements';
+import type { BuildingEl, BuildState, OpeningEl, PortalEl, WallEl } from '../types/elements';
 import type { OpeningCorners, SurfaceType } from '../types/geometry';
 import { surfaceCorners, surfaceGeometry } from '../geometry/surfaces';
+import { portalUsing } from './helpers/claims';
 import { applyMesh, getMaterial, removeMesh } from './helpers/mesh';
 import { childrenNamed, dataOf, isOpening, nameOf } from './helpers/structure';
 
@@ -41,13 +42,21 @@ const buildPortalSurface = (childEl: BuildingEl, type: SurfaceType, context: Por
 interface PortalEnd { name: 'from' | 'to'; el: Entity | null }
 interface JoinableEnd { corners: OpeningCorners; wallEl: WallEl }
 
-// The end's opening, ready to join, or why it can't be.
-const resolveEnd = ({ name, el }: PortalEnd, { cornersOf, problemOf }: BuildState): JoinableEnd | { problem: string } => {
+// Why the portal can't use the opening, or null when nothing is known to stop it.
+const openingProblemFor = (portalEl: PortalEl, openingEl: OpeningEl, state: BuildState) => {
+  if (!openingEl.isConnected) return 'is no longer in the scene';
+  const userEl = portalUsing(openingEl, state);
+  if (userEl && userEl !== portalEl) return `is already used by ${nameOf(userEl)}`;
+  return state.problemOf.get(openingEl) ?? null;
+};
+
+// The end's opening, ready for the portal to join, or why it can't be.
+const resolveEnd = (portalEl: PortalEl, { name, el }: PortalEnd, state: BuildState): JoinableEnd | { problem: string } => {
   if (!el) return { problem: `${name} matches no element` };
   if (!isOpening(el)) return { problem: `${name} is ${nameOf(el)}, not an <a-opening>` };
-  const openingProblem = problemOf.get(el);
+  const openingProblem = openingProblemFor(portalEl, el, state);
   if (openingProblem) return { problem: `the ${name} opening ${openingProblem}` };
-  const corners = cornersOf.get(el);
+  const corners = state.cornersOf.get(el);
   if (!corners) return { problem: `the ${name} opening's room hasn't been built` };
   return { corners, wallEl: el.parentEl };
 };
@@ -56,17 +65,15 @@ const removeSurfaces = (portalEl: PortalEl) => {
   for (const { childEl } of surfacesOf(portalEl)) removeMesh(childEl);
 };
 
-// Joins the portal's openings and returns true. When either can't be joined, logs why, takes down the
-// surfaces of the last build and returns false.
-const buildPortal = (portalEl: PortalEl, state: BuildState) => {
+// Joins the portal's openings and returns no problems. When either can't be joined, takes down the
+// surfaces of the last build and returns why, one problem for each end.
+const buildPortal = (portalEl: PortalEl, state: BuildState): string[] => {
   const data = dataOf(portalEl, 'room-portal');
-  const from = resolveEnd({ name: 'from', el: data.from }, state);
-  const to = resolveEnd({ name: 'to', el: data.to }, state);
+  const from = resolveEnd(portalEl, { name: 'from', el: data.from }, state);
+  const to = resolveEnd(portalEl, { name: 'to', el: data.to }, state);
   if ('problem' in from || 'problem' in to) {
-    const problems = [from, to].flatMap(end => 'problem' in end ? [end.problem] : []);
-    for (const problem of problems) console.error(`${nameOf(portalEl)} was not built: ${problem}.`, portalEl);
     removeSurfaces(portalEl);
-    return false;
+    return [from, to].flatMap(end => 'problem' in end ? [end.problem] : []);
   }
 
   const fromRoomEl = from.wallEl.parentEl;
@@ -74,7 +81,7 @@ const buildPortal = (portalEl: PortalEl, state: BuildState) => {
   const context = { from: from.corners, to: to.corners, fromRoomEl, fallbackMaterial };
 
   for (const { childEl, type } of surfacesOf(portalEl)) buildPortalSurface(childEl, type, context);
-  return true;
+  return [];
 };
 
 export { buildPortal };
