@@ -292,6 +292,17 @@ test.describe('the grey rooms\' doors', () => {
   const crossAt = (page: Page, x: number) =>
     walkInto(page, inLot('centerLot', [x, 1.6, 2.4]), inLot('centerLot', [x, 1.6, 4.1]));
 
+  test('let the player walk in from outside and on into the far room', async ({ page }) => {
+    await openDemo(page);
+
+    await placePlayer(page, inLot('centerLot', [4, 1.6, 0]));
+    const [x, , z] = await walkSteps(page, { step: [0, 0, 0.2], count: 22 });
+    const besideDoor = await walkInto(page, inLot('centerLot', [5.2, 1.6, 0]), inLot('centerLot', [5.2, 1.6, 2]));
+
+    expect([x, z]).toEqual([expect.closeTo(4), expect.closeTo(4.4)]);
+    expect(besideDoor).toBe('stopped');
+  });
+
   test('open the overlapped door while the first one is slid aside', async ({ page }) => {
     await openDemo(page);
 
@@ -306,10 +317,12 @@ test.describe('the grey rooms\' doors', () => {
 
   test('close when the door\'s to matches nothing', async ({ page }) => {
     await openDemo(page);
-    // From 0.6 m in front of the near wall, and 0.6 m behind the far one, toward the doorway.
+    // From 0.6 m in front of the near wall, and 0.6 m behind the far one, toward the doorway. The rays
+    // slant 0.3 m sideways for each meter along z, to meet the near room's back wall beside its entrance.
+    const perMeter = Math.hypot(1, 0.3);
     const wallDistances = async () => [
-      await wallDistance(page, { from: inLot('centerLot', [4, 1, 2.4]), toward: [0, 0, 1] }),
-      await wallDistance(page, { from: inLot('centerLot', [4, 1, 4.1]), toward: [0, 0, -1] })
+      await wallDistance(page, { from: inLot('centerLot', [4, 1, 2.4]), toward: [0.3, 0, 1] }),
+      await wallDistance(page, { from: inLot('centerLot', [4, 1, 4.1]), toward: [0.3, 0, -1] })
     ];
 
     const before = await wallDistances();
@@ -317,8 +330,8 @@ test.describe('the grey rooms\' doors', () => {
     const after = await wallDistances();
 
     // While the door is open, each ray crosses the other room to its back wall.
-    expect(before).toEqual([expect.closeTo(3.1), expect.closeTo(3.1)]);
-    expect(after).toEqual([expect.closeTo(0.6), expect.closeTo(0.6)]);
+    expect(before).toEqual([expect.closeTo(3.1 * perMeter), expect.closeTo(3.1 * perMeter)]);
+    expect(after).toEqual([expect.closeTo(0.6 * perMeter), expect.closeTo(0.6 * perMeter)]);
   });
 
   test('close when the far room is removed', async ({ page }) => {

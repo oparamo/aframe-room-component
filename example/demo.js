@@ -615,7 +615,7 @@ addToggle({
 // The broken room, by the spawn.
 addInfo({
   lot: 'centerLot',
-  position: '5 1.6 0',
+  position: '6.8 1.6 -1.5',
   label: '#brokenRoom has two walls and #typoPortal selects nothing. Both log a console error and are '
     + 'skipped; everything else builds.'
 });
