@@ -7,7 +7,8 @@ import {
   rectangleCorners, wallAngle, wallGeometry, wallSpan
 } from '../geometry/walls';
 import { assertDefined } from '../utils/assert';
-import { applyMeshFrom } from './helpers/mesh';
+import { portalUsing } from './helpers/claims';
+import { applyMeshFrom, removeMesh } from './helpers/mesh';
 import { capOf, dataOf, openingsOf, portalEnds, wallHeight, wallsOf } from './helpers/structure';
 
 interface CapOptions { walls: WallEl[]; capEl: BuildingEl; kind: 'floor' | 'ceiling'; isOutside: boolean }
@@ -21,6 +22,17 @@ interface PlacedWall { wallEl: WallEl; span: WallSpan; openings: PlacedOpening[]
 
 // A room whose walls and openings are where they belong, with the walls in build order.
 interface PlacedRoom { roomEl: RoomEl; walls: PlacedWall[] }
+
+// Why the room's dimensions and wall count don't fit together, or null when they do.
+const roomShapeProblem = (roomEl: RoomEl) => {
+  const { width, length } = dataOf(roomEl, 'room');
+  const wallCount = wallsOf(roomEl).length;
+  const dimensions = [width, length].filter(Boolean).length;
+  if (dimensions === 1) return 'WIDTH needs LENGTH, and LENGTH needs WIDTH';
+  if (dimensions === 2 && wallCount !== 4) return 'with WIDTH and LENGTH it must have four walls';
+  if (dimensions === 0 && wallCount < 3) return 'it needs at least 3 walls';
+  return null;
+};
 
 // Walls form a closed loop, so the last wall's neighbor is the first.
 const nextWallOf = (walls: WallEl[], index: number) => assertDefined(walls[(index + 1) % walls.length], 'next wall');
@@ -89,7 +101,7 @@ const placedOpeningProblem = (edges: OpeningEdges, kept: OpeningEdges[]) => {
 // recording why it can't be cut. kept holds the edges of the wall's earlier openings, in markup order.
 const placeOpening = (wall: WallPlacement, openingEl: OpeningEl, kept: OpeningEdges[]) => {
   const { state } = wall;
-  const portalEl = state.portalOf.get(openingEl);
+  const portalEl = portalUsing(openingEl, state);
   if (!portalEl) return null;
 
   const portal = dataOf(portalEl, 'room-portal');
@@ -123,14 +135,18 @@ const placeWall = (wallEl: WallEl, nextWallEl: WallEl, state: BuildState): Place
   return { wallEl, span, openings };
 };
 
+const forgetOpenings = (walls: WallEl[], { cornersOf, problemOf }: BuildState) => {
+  for (const openingEl of walls.flatMap(openingsOf)) {
+    cornersOf.delete(openingEl);
+    problemOf.delete(openingEl);
+  }
+};
+
 // Puts the room's walls and openings where they belong, and records each opening's world corners, or why
 // it can't be cut. Corners are recorded last, so a room that fails partway leaves none for a portal to join.
 const placeRoom = (roomEl: RoomEl, state: BuildState): PlacedRoom => {
   const authored = wallsOf(roomEl);
-  for (const openingEl of authored.flatMap(openingsOf)) {
-    state.cornersOf.delete(openingEl);
-    state.problemOf.delete(openingEl);
-  }
+  forgetOpenings(authored, state);
 
   const { outside, length, width } = dataOf(roomEl, 'room');
   if (width && length) placeRectangleWalls(authored, width, length);
@@ -143,12 +159,12 @@ const placeRoom = (roomEl: RoomEl, state: BuildState): PlacedRoom => {
   return { roomEl, walls };
 };
 
-// Whether the opening's portal can join it to another opening. A hole without one would show a gap the
-// portal doesn't fill.
-const isJoined = (openingEl: OpeningEl, { portalOf, cornersOf }: BuildState) => {
-  const portalEl = assertDefined(portalOf.get(openingEl), 'opening portal');
+// Whether the opening's portal can join it to another opening that it uses too. A hole without one would
+// show a gap the portal doesn't fill.
+const isJoined = (openingEl: OpeningEl, state: BuildState) => {
+  const portalEl = assertDefined(portalUsing(openingEl, state), 'opening portal');
   const { from, to } = portalEnds(dataOf(portalEl, 'room-portal'));
-  return [from, to].every(endEl => endEl !== null && cornersOf.has(endEl));
+  return [from, to].every(endEl => endEl !== null && portalUsing(endEl, state) === portalEl && state.cornersOf.has(endEl));
 };
 
 const buildWall = ({ wallEl, span, openings }: PlacedWall, state: BuildState) => {
@@ -170,4 +186,13 @@ const buildRoom = ({ roomEl, walls }: PlacedRoom, state: BuildState) => {
   if (ceilingEl) buildCap({ walls: wallEls, capEl: ceilingEl, kind: 'ceiling', isOutside: outside });
 };
 
-export { buildRoom, placeRoom, type PlacedRoom };
+// Removes the room's walls, floor and ceiling, and leaves its openings nothing for a portal to join.
+const takeDownRoom = (roomEl: RoomEl, state: BuildState) => {
+  const walls = wallsOf(roomEl);
+  forgetOpenings(walls, state);
+  for (const el of [...walls, capOf(roomEl, 'floor'), capOf(roomEl, 'ceiling')]) {
+    if (el) removeMesh(el);
+  }
+};
+
+export { buildRoom, placeRoom, roomShapeProblem, takeDownRoom };

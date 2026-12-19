@@ -91,7 +91,11 @@ Markup that breaks these rules doesn't stop the scene. The element is skipped an
 
 Each opening must also fit its wall. A portal wider than its wall, a window whose `floor-height` puts it at or above the top of its wall, an opening on a wall of no length, and an opening that overlaps an earlier one on the same wall in markup order are skipped the same way: the portal builds nothing and logs which end failed, and both walls stay solid. A wall is only cut where its portal can join two openings, so a portal with a missing end also leaves its other opening's wall solid. Openings can share a wall when they don't overlap, so a high window can sit above a door.
 
-An error while building one room or portal is logged the same way, and the rest of the scene still builds.
+An opening belongs to one portal. If two portals name the same `a-opening`, the first one keeps it; the other builds nothing and logs which portal has it. When the first is removed or pointed elsewhere, the other takes over.
+
+These rules hold while the page runs too. A room that stops following them, such as one left with two walls, disappears along with its floor and ceiling, the doorways into it close, and it returns once it's fixed. You can also add an `a-room` first and its `a-wall`s later: it logs that it needs at least 3 walls and builds once it has them.
+
+An error while building one room or portal is logged the same way, and the rest of the scene still builds. Each problem is logged once, and again only if it changes or comes back after a successful build.
 
 ### Shorthands
 
@@ -155,7 +159,7 @@ Rooms and portals rebuild their geometry when they change, with nothing to wire 
 
 Rebuilding a room also rebuilds the portals connected to it and the rooms at their other ends, since a hole is cut only when both ends fit. Rebuilds in the same frame are batched into one pass. The pass runs in the scene's render loop, which in WebXR is the headset's frame loop, so rooms keep rebuilding in VR. This hasn't been checked on a headset yet.
 
-A room hides itself until its first build, so it never shows with missing walls. Builds never change its visibility after that, and a room with `visible="false"` stays hidden.
+A room hides itself until the first pass that tries to build it, so it doesn't show before its walls. If that build fails the room still shows, since it may hold other things. Builds never change its visibility after that, and a room with `visible="false"` stays hidden.
 
 A portal holds on to the openings its `from` and `to` selected. If you replace an `a-room`, set the `from` or `to` of each portal that joined it again, even to the same selector, so it finds the new openings:
 

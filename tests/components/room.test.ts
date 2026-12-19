@@ -4,43 +4,8 @@ import '../../src/components/room';
 
 afterEach(() => vi.restoreAllMocks());
 
-const TWO_WALLS = [makeWallChild(), makeWallChild()];
-
 describe('room', () => {
   describe('init', () => {
-    it.each([
-      { shape: 'only width', data: { width: 5 }, children: undefined, reason: 'WIDTH needs LENGTH, and LENGTH needs WIDTH' },
-      { shape: 'only length', data: { length: 5 }, children: undefined, reason: 'WIDTH needs LENGTH, and LENGTH needs WIDTH' },
-      { shape: 'two walls', data: {}, children: TWO_WALLS, reason: 'it needs at least 3 walls' },
-      { shape: 'width, length and two walls', data: { width: 4, length: 6 }, children: TWO_WALLS, reason: 'with WIDTH and LENGTH it must have four walls' }
-    ])('logs why a room with $shape is not built', ({ data, children, reason }) => {
-      // Arrange
-      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const comp = makeRoomComp({ data, ...(children && { children }) });
-
-      // Act
-      registeredComponent('room').init.call(comp);
-
-      // Assert
-      expect(errorSpy).toHaveBeenCalledExactlyOnceWith(`<a-room> was not built: ${reason}.`, comp.el);
-    });
-
-    it('never queues or hides a room whose shape is wrong', () => {
-      // Arrange
-      vi.spyOn(console, 'error').mockImplementation(() => {});
-      const [queueRoom, hideUntilBuilt] = [vi.fn(), vi.fn()];
-      const sceneEl = makeSceneEl({ building: { queueRoom, hideUntilBuilt } });
-      const comp = makeRoomComp({ data: { width: 5 }, sceneEl });
-      registeredComponent('room').init.call(comp);
-
-      // Act
-      comp.rebuild();
-
-      // Assert
-      expect(queueRoom).not.toHaveBeenCalled();
-      expect(hideUntilBuilt).not.toHaveBeenCalled();
-    });
-
     it('asks the building system to hide it until its first build', () => {
       // Arrange
       const hideUntilBuilt = vi.fn();

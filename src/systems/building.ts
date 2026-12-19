@@ -1,14 +1,17 @@
 import type { Entity } from '../types/aframe';
-import type { BuildingEl, BuildingSystem, OpeningEl, PortalEl, RoomEl } from '../types/elements';
+import type { BuildingEl, BuildingSystem, OpeningEl, PortalData, PortalEl, RoomEl } from '../types/elements';
+import { claimOpening, portalUsing, releaseOpening } from '../builders/helpers/claims';
 import { nameOf, openingsOf, portalEnds, wallsOf } from '../builders/helpers/structure';
 import { buildPortal } from '../builders/portal';
-import { buildRoom, placeRoom } from '../builders/room';
+import { buildRoom, placeRoom, roomShapeProblem, takeDownRoom } from '../builders/room';
 
-// The openings a portal joins, leaving out ends that aren't openings.
-const openingsJoinedBy = (portalEl: PortalEl) => {
-  const { from, to } = portalEnds(portalEl.getAttribute('room-portal') ?? {});
-  return [from, to].flatMap(openingEl => openingEl ? [openingEl] : []);
+// The openings a portal's from and to name, leaving out ends that aren't openings.
+const openingsIn = (data: Partial<PortalData>) => {
+  const { from, to } = portalEnds(data);
+  return [from, to].flatMap(openingEl => openingEl ?? []);
 };
+
+const openingsJoinedBy = (portalEl: PortalEl) => openingsIn(portalEl.getAttribute('room-portal') ?? {});
 
 // The room the opening is in, or null once it has left it. A-Frame clears an element's parentEl as it
 // leaves the document, a room before its walls and a wall before its openings.
@@ -22,32 +25,23 @@ const roomsOf = (portalEl: PortalEl) => roomsHolding(openingsJoinedBy(portalEl))
 // Whether the element is still in the document with the component that queued it.
 const isLive = (el: Entity, component: 'room' | 'room-portal') => el.isConnected && component in el.components;
 
-// Returns what the step returns, or logs the error and returns null, so one bad element never stops the rest.
-const buildSafely = <T>(el: Entity, step: () => T): T | null => {
-  try {
-    return step();
-  } catch (error) {
-    console.error(`${nameOf(el)} failed to build and was skipped.`, el, error);
-    return null;
-  }
-};
-
 AFRAME.registerSystem<BuildingSystem>('room-building', {
   init: function () {
     this.buildPending = false;
     this.dirtyPortals = new Set();
     this.dirtyRooms = new Set();
-    this.state = { portalOf: new WeakMap(), cornersOf: new WeakMap(), problemOf: new WeakMap() };
+    this.state = { portalsOf: new WeakMap(), cornersOf: new WeakMap(), problemOf: new WeakMap() };
     this.seenMatrixOf = new WeakMap();
     this.builtPositionOf = new WeakMap();
     this.hiddenRooms = new WeakSet();
+    this.loggedOf = new WeakMap();
   },
   // Runs a requested pass inside the scene's render loop, which in WebXR is the session's own frame
   // loop, so builds keep up in VR. The animation frame requestBuild asks for covers a paused scene.
   tick: function () {
     this._runPass();
   },
-  // Hides the room until its first build, so it never shows with missing walls.
+  // Hides the room until the first pass that takes it, so it doesn't show before its walls.
   hideUntilBuilt: function (roomEl) {
     roomEl.object3D.visible = false;
     this.hiddenRooms.add(roomEl);
@@ -60,30 +54,30 @@ AFRAME.registerSystem<BuildingSystem>('room-building', {
     this.dirtyPortals.add(portalEl);
     this.requestBuild();
   },
-  // Points the portal's current openings at it, releases the ones it joined before, and queues it. The
-  // released openings' rooms rebuild, so the old holes fill back in.
+  // Claims the portal's current openings, releases the ones it named before, and queues it. The released
+  // openings' rooms rebuild, so each old hole fills in or goes to the next portal that claims it.
   updatePortal: function (portalEl, previous) {
     const current = openingsJoinedBy(portalEl);
-    const { from, to } = portalEnds(previous);
-    const released = [from, to].flatMap(openingEl => openingEl ?? [])
-      .filter(openingEl => !current.includes(openingEl) && this.state.portalOf.get(openingEl) === portalEl);
-    for (const openingEl of released) this.state.portalOf.delete(openingEl);
+    const released = openingsIn(previous).filter(openingEl => !current.includes(openingEl));
+    for (const openingEl of released) releaseOpening(openingEl, portalEl, this.state);
     for (const roomEl of roomsHolding(released)) this.dirtyRooms.add(roomEl);
-    for (const openingEl of current) this.state.portalOf.set(openingEl, portalEl);
+    for (const openingEl of current) claimOpening(openingEl, portalEl, this.state);
 
     this.queuePortal(portalEl);
   },
-  // Rebuilds the portal's rooms. Their openings no longer have a portal, so they build as solid wall.
+  // Releases the portal's openings and rebuilds their rooms, as solid wall where no other portal claims them.
   removePortal: function (portalEl) {
-    for (const openingEl of openingsJoinedBy(portalEl)) this.state.portalOf.delete(openingEl);
+    for (const openingEl of openingsJoinedBy(portalEl)) releaseOpening(openingEl, portalEl, this.state);
     for (const roomEl of roomsOf(portalEl)) this.dirtyRooms.add(roomEl);
 
     this.dirtyPortals.delete(portalEl);
+    this.loggedOf.delete(portalEl);
     this.requestBuild();
   },
   // The pass that follows emits room-building-complete, so listeners see the scene without the room.
   removeRoom: function (roomEl) {
     this.dirtyRooms.delete(roomEl);
+    this.loggedOf.delete(roomEl);
     this.requestBuild();
   },
   // Forgets the opening's corners and queues its portal, which then finds that end missing, and its room.
@@ -91,7 +85,7 @@ AFRAME.registerSystem<BuildingSystem>('room-building', {
   removeOpening: function (openingEl) {
     this.state.cornersOf.delete(openingEl);
     this.state.problemOf.delete(openingEl);
-    const portalEl = this.state.portalOf.get(openingEl);
+    const portalEl = portalUsing(openingEl, this.state);
     if (!portalEl) return;
 
     const roomEl = roomOf(openingEl);
@@ -114,16 +108,48 @@ AFRAME.registerSystem<BuildingSystem>('room-building', {
 
     // Every room is placed before any is built, because a wall is cut only where both of a portal's
     // openings fit. Portals come last, to join the corners the placed rooms recorded.
-    const placedRooms = rooms.flatMap(roomEl => buildSafely(roomEl, () => placeRoom(roomEl, this.state)) ?? []);
-    const builtRooms = placedRooms.flatMap(placed => buildSafely(placed.roomEl, () => {
+    const placedRooms = rooms.flatMap(roomEl => this._buildSafely(roomEl, () => {
+      const problem = roomShapeProblem(roomEl);
+      if (!problem) return placeRoom(roomEl, this.state);
+      takeDownRoom(roomEl, this.state);
+      this._logOnce(roomEl, [`${nameOf(roomEl)} was not built: ${problem}.`]);
+      return null;
+    }) ?? []);
+    const builtRooms = placedRooms.flatMap(placed => this._buildSafely(placed.roomEl, () => {
       buildRoom(placed, this.state);
       return placed.roomEl;
     }) ?? []);
-    for (const roomEl of builtRooms) this._show(roomEl);
-    const builtPortals = portals.filter(portalEl => buildSafely(portalEl, () => buildPortal(portalEl, this.state)));
-    this._recordPlaces(builtRooms, portals);
+    for (const roomEl of rooms) this._show(roomEl);
+    const builtPortals = portals.filter(portalEl => this._buildSafely(portalEl, () => this._buildPortal(portalEl)));
+    this._recordPlaces(rooms, portals);
+    for (const el of [...builtRooms, ...builtPortals]) this.loggedOf.delete(el);
 
     this.el.emit('room-building-complete', { rooms: builtRooms, portals: builtPortals });
+  },
+  // Builds the portal and returns whether it could, logging why it couldn't.
+  _buildPortal: function (portalEl) {
+    const problems = buildPortal(portalEl, this.state);
+    if (problems.length === 0) return true;
+    this._logOnce(portalEl, problems.map(problem => `${nameOf(portalEl)} was not built: ${problem}.`));
+    return false;
+  },
+  // Returns what the step returns, or logs the error and returns null, so one bad element never stops the rest.
+  _buildSafely: function (el, step) {
+    try {
+      return step();
+    } catch (error) {
+      this._logOnce(el, [`${nameOf(el)} failed to build and was skipped.`], error);
+      return null;
+    }
+  },
+  // Logs the messages unless they are the last ones logged for the element since it last built, so one that
+  // stays broken while it moves doesn't fill the console.
+  _logOnce: function (el, messages, error) {
+    const key = [...messages, String(error)].join('\n');
+    if (this.loggedOf.get(el) === key) return;
+    this.loggedOf.set(el, key);
+    const details = error === undefined ? [] : [error];
+    for (const message of messages) console.error(message, el, ...details);
   },
   // Empties the queue and returns everything the pass must build. A queued portal cuts into its rooms, so
   // they build too. A room's build can change which of its openings fit, so every portal in it builds,
@@ -143,16 +169,18 @@ AFRAME.registerSystem<BuildingSystem>('room-building', {
   },
   // The portals that use the room's openings.
   _portalsIn: function (roomEl) {
-    return wallsOf(roomEl).flatMap(openingsOf).flatMap(openingEl => this.state.portalOf.get(openingEl) ?? []);
+    return wallsOf(roomEl).flatMap(openingsOf).flatMap(openingEl => portalUsing(openingEl, this.state) ?? []);
   },
-  // Shows a room the system hid, once it has built. A room hidden by its own markup stays hidden.
+  // Shows a room the system hid, whether or not it could be built, since it may hold other things. A room
+  // hidden by its own markup stays hidden.
   _show: function (roomEl) {
     if (!this.hiddenRooms.delete(roomEl)) return;
     roomEl.object3D.visible = true;
   },
   // Records where the pass left walls, and where rooms and portals first stood, for the movement checks.
-  // It runs after the whole pass, so a portal on a wall is measured after the room turned that wall. A
-  // portal that couldn't be built is recorded too, so that moving it to where it fits builds it.
+  // It runs after the whole pass, so a portal on a wall is measured after the room turned that wall. Those
+  // that couldn't be built are recorded too: a portal moved to where it fits then builds, and a room that
+  // failed after moving its walls isn't tried again on every frame.
   _recordPlaces: function (rooms, portals) {
     for (const wallEl of rooms.flatMap(wallsOf)) {
       const position = this.builtPositionOf.get(wallEl) ?? new THREE.Vector3();

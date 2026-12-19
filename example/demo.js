@@ -246,6 +246,69 @@ addToggle({
     byId('tightDoor').setAttribute('to', to);
   }
 });
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 1.4 1.4',
+  label: 'Add a green-floored portal to an opening the red-floored door uses. It should only log an error.',
+  onLabel: 'Remove the green-floored portal. Nothing should change.',
+  action: (on) => {
+    if (!on) {
+      byId('greenPortal').remove();
+      return;
+    }
+    const portal = document.createElement('a-portal');
+    portal.id = 'greenPortal';
+    portal.setAttribute('from', '#tightNearDoor');
+    portal.setAttribute('to', '#tightFarDoor');
+    portal.setAttribute('position', '5.2 0 3.25');
+    portal.innerHTML = '<a-floor material="color:#2E7D32"></a-floor>';
+    byId('centerLot').appendChild(portal);
+  }
+});
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 1.4 4.5',
+  label: 'Remove two walls of the grey room beside this. The room should disappear and its door close.',
+  onLabel: 'Put the two walls back. The room and its door should return.',
+  action: (on) => {
+    const room = byId('tightFar');
+    if (on) {
+      for (const wall of [...room.querySelectorAll('a-wall')].slice(2)) wall.remove();
+    } else {
+      room.append(document.createElement('a-wall'), document.createElement('a-wall'));
+    }
+  }
+});
+
+// Each wall arrives half a second after the last, as when a page loads its layout piece by piece.
+const BLACK_CORNERS = ['3 0 7', '6 0 7', '6 0 9', '3 0 9'];
+const addWallsInTurn = (room, [position, ...rest]) => {
+  if (!position || !room.isConnected) return;
+  const wall = document.createElement('a-wall');
+  wall.setAttribute('position', position);
+  room.appendChild(wall);
+  setTimeout(() => {
+    addWallsInTurn(room, rest);
+  }, 500);
+};
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 1.4 8',
+  label: 'Add a black room one wall at a time. It should appear with its third wall and grow with its fourth.',
+  onLabel: 'Remove the black room',
+  action: (on) => {
+    if (!on) {
+      byId('blackRoom').remove();
+      return;
+    }
+    const room = document.createElement('a-room');
+    room.id = 'blackRoom';
+    room.setAttribute('outside', 'true');
+    room.setAttribute('material', 'color', '#212121');
+    byId('centerLot').appendChild(room);
+    addWallsInTurn(room, BLACK_CORNERS);
+  }
+});
 
 // Red building, outside.
 addInfo({
@@ -552,7 +615,7 @@ addToggle({
 // The broken room, by the spawn.
 addInfo({
   lot: 'centerLot',
-  position: '5 1.6 0',
+  position: '6.8 1.6 -1.5',
   label: '#brokenRoom has two walls and #typoPortal selects nothing. Both log a console error and are '
     + 'skipped; everything else builds.'
 });
