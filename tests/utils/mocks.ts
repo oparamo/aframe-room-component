@@ -191,10 +191,17 @@ const makePortalChild = ({ type, uvScale = 1 }: PortalChildOptions) =>
 
 const makePortalSurfaces = () => ['floor', 'ceiling', 'sides'].map(type => makePortalChild({ type }));
 
-// Build state as the system keeps it: links are the opening each portal uses.
-const makeBuildState = ({ links = [] }: { links?: [OpeningEl, PortalEl][] } = {}): BuildState => ({
+interface BuildStateOptions {
+  // The opening each portal uses.
+  links?: [OpeningEl, PortalEl][];
+  // Openings that have corners, as after their rooms were placed.
+  placed?: OpeningEl[];
+}
+
+// Build state as the system keeps it.
+const makeBuildState = ({ links = [], placed = [] }: BuildStateOptions = {}): BuildState => ({
   portalOf: new WeakMap(links),
-  cornersOf: new WeakMap(),
+  cornersOf: new WeakMap(placed.map(openingEl => [openingEl, makeOpeningCorners({ x: 0, width: 1, height: 2 })])),
   problemOf: new WeakMap()
 });
 
@@ -281,8 +288,8 @@ interface SceneOptions {
 }
 
 const BUILDING_METHODS = [
-  'hideUntilBuilt', 'buildRoom', 'buildPortal', 'linkPortal', 'removeRoom', 'removePortal', 'removeOpening',
-  'hasMoved', 'hasWallMoved'
+  'hideUntilBuilt', 'queueRoom', 'queuePortal', 'updatePortal', 'removeRoom', 'removePortal', 'removeOpening',
+  'noticeMove', 'hasWallMoved'
 ] as const;
 
 // A scene whose building system is all stubs, apart from those the test passes.

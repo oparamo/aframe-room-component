@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import type { BuildingEl, PortalEl } from '../../src/types/elements';
 import { capOf, childrenNamed, wallsOf } from '../../src/builders/helpers/structure';
 import { buildPortal } from '../../src/builders/portal';
-import { buildRoom } from '../../src/builders/room';
+import { buildRoom, placeRoom } from '../../src/builders/room';
 import { assertDefined } from '../../src/utils/assert';
 import { meshOf, worldCenter, worldNormals, worldPositions } from '../utils/meshes';
 import { loadScene, makeCollisionComponent, makeCollisionEl, makeTwoRooms } from '../utils/mocks';
@@ -10,12 +10,12 @@ import '../../src/components/collision';
 import '../../src/systems/collision';
 
 // The golden test: two real rooms joined by a door and a window, built the way the system builds
-// them, rooms first. Refactors must leave it passing unchanged.
+// them, both rooms placed before either is built. Refactors must leave it passing unchanged.
 const scene = makeTwoRooms();
 
 beforeAll(() => {
-  buildRoom(scene.near, scene.state);
-  buildRoom(scene.far, scene.state);
+  const placedRooms = [scene.near, scene.far].map(roomEl => placeRoom(roomEl, scene.state));
+  for (const placed of placedRooms) buildRoom(placed, scene.state);
   buildPortal(scene.door, scene.state);
   buildPortal(scene.window, scene.state);
   // The renderer updates every world matrix each frame, before room-collision ticks.

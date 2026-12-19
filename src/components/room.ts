@@ -61,12 +61,12 @@ AFRAME.registerComponent<RoomComponent>('room', {
   // Catches movement that bypasses setAttribute, such as the animation component since A-Frame 1.7.
   // The componentchanged listener stays for the inspector, which pauses the scene and with it tick.
   tick: function () {
-    if (this.el.sceneEl.systems['room-building']?.hasMoved(this.el)) this.rebuild();
+    if (this.el.sceneEl.systems['room-building']?.noticeMove(this.el)) this.rebuild();
   },
   // Public: queues this room, and the portals connected to it, for the next build pass.
   rebuild: function () {
     if (this._shapeError) return;
-    this.el.sceneEl.systems['room-building']?.buildRoom(this.el);
+    this.el.sceneEl.systems['room-building']?.queueRoom(this.el);
   },
   remove: function () {
     this.el.removeEventListener('componentchanged', this._onTransformChanged);

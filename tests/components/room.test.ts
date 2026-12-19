@@ -28,8 +28,8 @@ describe('room', () => {
     it('never queues or hides a room whose shape is wrong', () => {
       // Arrange
       vi.spyOn(console, 'error').mockImplementation(() => {});
-      const [buildRoom, hideUntilBuilt] = [vi.fn(), vi.fn()];
-      const sceneEl = makeSceneEl({ building: { buildRoom, hideUntilBuilt } });
+      const [queueRoom, hideUntilBuilt] = [vi.fn(), vi.fn()];
+      const sceneEl = makeSceneEl({ building: { queueRoom, hideUntilBuilt } });
       const comp = makeRoomComp({ data: { width: 5 }, sceneEl });
       registeredComponent('room').init.call(comp);
 
@@ -37,7 +37,7 @@ describe('room', () => {
       comp.rebuild();
 
       // Assert
-      expect(buildRoom).not.toHaveBeenCalled();
+      expect(queueRoom).not.toHaveBeenCalled();
       expect(hideUntilBuilt).not.toHaveBeenCalled();
     });
 
@@ -93,10 +93,10 @@ describe('room', () => {
   });
 
   describe('componentchanged listener', () => {
-    it('calls buildRoom when a transform prop changes', () => {
+    it('calls queueRoom when a transform prop changes', () => {
       // Arrange
-      const buildRoom = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildRoom } });
+      const queueRoom = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queueRoom } });
       const comp = makeRoomComp({ data: {}, sceneEl });
       registeredComponent('room').init.call(comp);
 
@@ -104,13 +104,13 @@ describe('room', () => {
       fireComponentChanged(comp.el, 'position');
 
       // Assert
-      expect(buildRoom).toHaveBeenCalledWith(comp.el);
+      expect(queueRoom).toHaveBeenCalledWith(comp.el);
     });
 
-    it('does not call buildRoom when a non-transform prop changes', () => {
+    it('does not call queueRoom when a non-transform prop changes', () => {
       // Arrange
-      const buildRoom = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildRoom } });
+      const queueRoom = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queueRoom } });
       const comp = makeRoomComp({ data: {}, sceneEl });
       registeredComponent('room').init.call(comp);
 
@@ -118,7 +118,7 @@ describe('room', () => {
       fireComponentChanged(comp.el, 'color');
 
       // Assert
-      expect(buildRoom).not.toHaveBeenCalled();
+      expect(queueRoom).not.toHaveBeenCalled();
     });
   });
 
@@ -128,8 +128,8 @@ describe('room', () => {
       { removed: 'shadow', builds: 0 }
     ])('queues the room $builds times when $removed is removed', ({ removed, builds }) => {
       // Arrange
-      const buildRoom = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildRoom } });
+      const queueRoom = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queueRoom } });
       const comp = makeRoomComp({ data: {}, sceneEl });
       registeredComponent('room').init.call(comp);
 
@@ -137,15 +137,15 @@ describe('room', () => {
       fireComponentRemoved(comp.el, removed);
 
       // Assert
-      expect(buildRoom).toHaveBeenCalledTimes(builds);
+      expect(queueRoom).toHaveBeenCalledTimes(builds);
     });
   });
 
   describe('update', () => {
-    it('calls building.buildRoom with el', () => {
+    it('calls building.queueRoom with el', () => {
       // Arrange
-      const buildRoom = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildRoom } });
+      const queueRoom = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queueRoom } });
       const comp = makeRoomComp({ data: {}, sceneEl });
       registeredComponent('room').init.call(comp);
 
@@ -153,15 +153,15 @@ describe('room', () => {
       registeredComponent('room').update.call(comp);
 
       // Assert
-      expect(buildRoom).toHaveBeenCalledWith(comp.el);
+      expect(queueRoom).toHaveBeenCalledWith(comp.el);
     });
   });
 
   describe('rebuild', () => {
     it('queues the room with the building system', () => {
       // Arrange
-      const buildRoom = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildRoom } });
+      const queueRoom = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queueRoom } });
       const comp = makeRoomComp({ data: {}, sceneEl });
       registeredComponent('room').init.call(comp);
 
@@ -169,7 +169,7 @@ describe('room', () => {
       comp.rebuild();
 
       // Assert
-      expect(buildRoom).toHaveBeenCalledExactlyOnceWith(comp.el);
+      expect(queueRoom).toHaveBeenCalledExactlyOnceWith(comp.el);
     });
   });
 
@@ -179,17 +179,17 @@ describe('room', () => {
       { moved: false, rebuilds: 0 }
     ])('rebuilds $rebuilds times when the system says moved=$moved', ({ moved, rebuilds }) => {
       // Arrange
-      const buildRoom = vi.fn();
-      const hasMoved = vi.fn(() => moved);
-      const sceneEl = makeSceneEl({ building: { buildRoom, hasMoved } });
+      const queueRoom = vi.fn();
+      const noticeMove = vi.fn(() => moved);
+      const sceneEl = makeSceneEl({ building: { queueRoom, noticeMove } });
       const comp = makeRoomComp({ data: {}, sceneEl });
 
       // Act
       comp.tick();
 
       // Assert
-      expect(hasMoved).toHaveBeenCalledWith(comp.el);
-      expect(buildRoom).toHaveBeenCalledTimes(rebuilds);
+      expect(noticeMove).toHaveBeenCalledWith(comp.el);
+      expect(queueRoom).toHaveBeenCalledTimes(rebuilds);
     });
   });
 

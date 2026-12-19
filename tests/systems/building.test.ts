@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { RoomEl } from '../../src/types/elements';
 import { wallsOf } from '../../src/builders/helpers/structure';
 import { assertDefined } from '../../src/utils/assert';
 import {
@@ -6,12 +7,18 @@ import {
   makeWall
 } from '../utils/mocks';
 
-vi.mock('../../src/builders/room', () => ({ buildRoom: vi.fn() }));
-vi.mock('../../src/builders/portal', () => ({ buildPortal: vi.fn() }));
+vi.mock('../../src/builders/room', () => ({
+  buildRoom: vi.fn(),
+  placeRoom: vi.fn((roomEl: RoomEl) => ({ roomEl, walls: [] }))
+}));
+vi.mock('../../src/builders/portal', () => ({ buildPortal: vi.fn(() => true) }));
 
 import { buildPortal as mockBuildPortal } from '../../src/builders/portal';
-import { buildRoom as mockBuildRoom } from '../../src/builders/room';
+import { buildRoom as mockBuildRoom, placeRoom as mockPlaceRoom } from '../../src/builders/room';
 import '../../src/systems/building';
+
+// The room as the mocked placeRoom hands it on to buildRoom.
+const placed = (roomEl: RoomEl) => ({ roomEl, walls: [] });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -24,7 +31,10 @@ const makeLinkedPair = () => {
   const near = makeRoomWithOpening();
   const far = makeRoomWithOpening();
   const portal = makePortal({ from: near.openingEl, to: far.openingEl });
-  system.linkPortal(portal, {});
+  system.updatePortal(portal, {});
+  vi.mocked(globalThis.requestAnimationFrame).mockClear();
+  system.tick();
+  vi.clearAllMocks();
   return { system, near, far, portal };
 };
 
@@ -41,39 +51,17 @@ describe('room-building system', () => {
     });
   });
 
-  describe('buildRoom', () => {
+  describe('queueRoom', () => {
     it('adds the room to dirtyRooms', () => {
       // Arrange
       const system = makeSystem();
       const room = makeSquareRoom();
 
       // Act
-      system.buildRoom(room);
+      system.queueRoom(room);
 
       // Assert
       expect(system.dirtyRooms.has(room)).toBe(true);
-    });
-
-    it('adds the portals linked to its openings to dirtyPortals', () => {
-      // Arrange
-      const { system, near, portal } = makeLinkedPair();
-
-      // Act
-      system.buildRoom(near.roomEl);
-
-      // Assert
-      expect(system.dirtyPortals.has(portal)).toBe(true);
-    });
-
-    it('does not add to dirtyPortals when an opening has no portal', () => {
-      // Arrange
-      const system = makeSystem();
-
-      // Act
-      system.buildRoom(makeRoomWithOpening().roomEl);
-
-      // Assert
-      expect(system.dirtyPortals.size).toBe(0);
     });
 
     it('schedules a build', () => {
@@ -81,7 +69,7 @@ describe('room-building system', () => {
       const system = makeSystem();
 
       // Act
-      system.buildRoom(makeSquareRoom());
+      system.queueRoom(makeSquareRoom());
 
       // Assert
       expect(globalThis.requestAnimationFrame).toHaveBeenCalledOnce();
@@ -92,59 +80,22 @@ describe('room-building system', () => {
       const system = makeSystem();
 
       // Act
-      system.buildRoom(makeSquareRoom());
-      system.buildRoom(makeSquareRoom());
+      system.queueRoom(makeSquareRoom());
+      system.queueRoom(makeSquareRoom());
 
       // Assert
       expect(globalThis.requestAnimationFrame).toHaveBeenCalledOnce();
     });
   });
 
-  describe('buildPortal', () => {
+  describe('queuePortal', () => {
     it('adds the portal to dirtyPortals', () => {
       // Arrange
       const system = makeSystem();
       const portal = makePortal();
 
       // Act
-      system.buildPortal(portal);
-
-      // Assert
-      expect(system.dirtyPortals.has(portal)).toBe(true);
-    });
-
-    it('adds the rooms of its openings to dirtyRooms', () => {
-      // Arrange
-      const { system, near, far, portal } = makeLinkedPair();
-
-      // Act
-      system.buildPortal(portal);
-
-      // Assert
-      expect([...system.dirtyRooms]).toEqual([near.roomEl, far.roomEl]);
-    });
-
-    it('skips an end that is not an opening', () => {
-      // Arrange
-      const system = makeSystem();
-      const portal = makePortal({ from: makeWall(), to: null });
-
-      // Act
-      system.buildPortal(portal);
-
-      // Assert
-      expect(system.dirtyRooms.size).toBe(0);
-      expect(system.dirtyPortals.has(portal)).toBe(true);
-    });
-
-    it('still queues a portal whose component data is gone', () => {
-      // Arrange
-      const system = makeSystem();
-      const portal = makePortal();
-      vi.spyOn(portal, 'getAttribute').mockReturnValue(null);
-
-      // Act
-      system.buildPortal(portal);
+      system.queuePortal(portal);
 
       // Assert
       expect(system.dirtyPortals.has(portal)).toBe(true);
@@ -155,14 +106,14 @@ describe('room-building system', () => {
       const system = makeSystem();
 
       // Act
-      system.buildPortal(makePortal());
+      system.queuePortal(makePortal());
 
       // Assert
       expect(globalThis.requestAnimationFrame).toHaveBeenCalledOnce();
     });
   });
 
-  describe('linkPortal', () => {
+  describe('updatePortal', () => {
     it('links the portal to both of its openings', () => {
       // Act
       const { system, near, far, portal } = makeLinkedPair();
@@ -172,6 +123,19 @@ describe('room-building system', () => {
       expect(system.state.portalOf.get(far.openingEl)).toBe(portal);
     });
 
+    it('queues the portal', () => {
+      // Arrange
+      const system = makeSystem();
+      const portal = makePortal();
+
+      // Act
+      system.updatePortal(portal, {});
+
+      // Assert
+      expect(system.dirtyPortals.has(portal)).toBe(true);
+      expect(globalThis.requestAnimationFrame).toHaveBeenCalledOnce();
+    });
+
     it('releases the openings it joined before', () => {
       // Arrange
       const { system, near, far, portal } = makeLinkedPair();
@@ -179,7 +143,7 @@ describe('room-building system', () => {
       Object.assign(assertDefined(portal.getAttribute('room-portal'), 'portal data'), { from: makeOpening() });
 
       // Act
-      system.linkPortal(portal, previous);
+      system.updatePortal(portal, previous);
 
       // Assert
       expect(system.state.portalOf.has(near.openingEl)).toBe(false);
@@ -192,7 +156,7 @@ describe('room-building system', () => {
       Object.assign(assertDefined(portal.getAttribute('room-portal'), 'portal data'), { from: makeOpening() });
 
       // Act
-      system.linkPortal(portal, { from: near.openingEl, to: far.openingEl });
+      system.updatePortal(portal, { from: near.openingEl, to: far.openingEl });
 
       // Assert
       expect([...system.dirtyRooms]).toEqual([near.roomEl]);
@@ -202,11 +166,11 @@ describe('room-building system', () => {
       // Arrange
       const { system, near, far, portal } = makeLinkedPair();
       const other = makePortal({ from: near.openingEl });
-      system.linkPortal(other, {});
+      system.updatePortal(other, {});
       Object.assign(assertDefined(portal.getAttribute('room-portal'), 'portal data'), { from: makeOpening() });
 
       // Act
-      system.linkPortal(portal, { from: near.openingEl, to: far.openingEl });
+      system.updatePortal(portal, { from: near.openingEl, to: far.openingEl });
 
       // Assert
       expect(system.state.portalOf.get(near.openingEl)).toBe(other);
@@ -238,11 +202,25 @@ describe('room-building system', () => {
       expect(system.state.portalOf.has(far.openingEl)).toBe(false);
     });
 
+    it('drops a portal whose component data is gone', () => {
+      // Arrange
+      const system = makeSystem();
+      const portal = makePortal();
+      system.queuePortal(portal);
+      vi.spyOn(portal, 'getAttribute').mockReturnValue(null);
+
+      // Act
+      system.removePortal(portal);
+
+      // Assert
+      expect(system.dirtyPortals.has(portal)).toBe(false);
+    });
+
     it('drops the portal from the next build', () => {
       // Arrange
       const system = makeSystem();
       const portal = makePortal();
-      system.buildPortal(portal);
+      system.queuePortal(portal);
 
       // Act
       system.removePortal(portal);
@@ -257,7 +235,7 @@ describe('room-building system', () => {
       // Arrange
       const system = makeSystem();
       const room = makeSquareRoom();
-      system.buildRoom(room);
+      system.queueRoom(room);
 
       // Act
       system.removeRoom(room);
@@ -281,7 +259,7 @@ describe('room-building system', () => {
   });
 
   describe('removeOpening', () => {
-    it('forgets the opening\'s corners and problem and queues its portal', () => {
+    it('forgets the opening\'s corners and problem and queues its portal and room', () => {
       // Arrange
       const { system, near, portal } = makeLinkedPair();
       system.state.cornersOf.set(near.openingEl, makeOpeningCorners({ x: 0, width: 1, height: 2 }));
@@ -293,7 +271,21 @@ describe('room-building system', () => {
       // Assert
       expect(system.state.cornersOf.has(near.openingEl)).toBe(false);
       expect(system.state.problemOf.has(near.openingEl)).toBe(false);
-      expect(system.dirtyPortals.has(portal)).toBe(true);
+      expect([...system.dirtyPortals]).toEqual([portal]);
+      expect([...system.dirtyRooms]).toEqual([near.roomEl]);
+    });
+
+    it('queues only the portal when its wall has already left the room', () => {
+      // Arrange: A-Frame clears the wall's parentEl before it removes the opening
+      const { system, near, portal } = makeLinkedPair();
+      Object.assign(near.openingEl.parentEl, { parentEl: null });
+
+      // Act
+      system.removeOpening(near.openingEl);
+
+      // Assert
+      expect([...system.dirtyPortals]).toEqual([portal]);
+      expect(system.dirtyRooms.size).toBe(0);
     });
 
     it('queues nothing for an opening without a portal', () => {
@@ -318,7 +310,7 @@ describe('room-building system', () => {
       globalThis.requestAnimationFrame = immediateAnimationFrame();
 
       // Act
-      system.buildRoom(room);
+      system.queueRoom(room);
 
       // Assert
       expect(hidden).toBe(false);
@@ -337,7 +329,7 @@ describe('room-building system', () => {
       globalThis.requestAnimationFrame = immediateAnimationFrame();
 
       // Act
-      system.buildRoom(room);
+      system.queueRoom(room);
 
       // Assert
       expect(room.object3D.visible).toBe(false);
@@ -349,19 +341,19 @@ describe('room-building system', () => {
       // Arrange
       const system = makeSystem();
       const room = makeSquareRoom();
-      system.buildRoom(room);
+      system.queueRoom(room);
 
       // Act
       system.tick();
 
       // Assert
-      expect(mockBuildRoom).toHaveBeenCalledExactlyOnceWith(room, system.state);
+      expect(mockBuildRoom).toHaveBeenCalledExactlyOnceWith(placed(room), system.state);
     });
 
     it('leaves nothing for the animation frame once it has taken the pass', () => {
       // Arrange
       const system = makeSystem();
-      system.buildRoom(makeSquareRoom());
+      system.queueRoom(makeSquareRoom());
       system.tick();
       const [[frame]] = vi.mocked(globalThis.requestAnimationFrame).mock.calls as [[FrameRequestCallback]];
 
@@ -381,10 +373,10 @@ describe('room-building system', () => {
       const room = makeSquareRoom();
 
       // Act
-      system.buildRoom(room);
+      system.queueRoom(room);
 
       // Assert
-      expect(mockBuildRoom).toHaveBeenCalledWith(room, system.state);
+      expect(mockBuildRoom).toHaveBeenCalledWith(placed(room), system.state);
     });
 
     it('leaves alone the visibility of a room it did not hide', () => {
@@ -395,7 +387,7 @@ describe('room-building system', () => {
       room.object3D.visible = false;
 
       // Act
-      system.buildRoom(room);
+      system.queueRoom(room);
 
       // Assert
       expect(room.object3D.visible).toBe(false);
@@ -408,7 +400,7 @@ describe('room-building system', () => {
       // Arrange
       const system = makeSystem();
       const room = makeSquareRoom();
-      system.buildRoom(room);
+      system.queueRoom(room);
       leave(room);
 
       // Act
@@ -428,17 +420,36 @@ describe('room-building system', () => {
       const system = makeSystem();
       const [broken, fine] = [makeSquareRoom(), makeSquareRoom()];
       const portal = makePortal();
-      system.buildRoom(broken);
-      system.buildRoom(fine);
-      system.buildPortal(portal);
+      system.queueRoom(broken);
+      system.queueRoom(fine);
+      system.queuePortal(portal);
 
       // Act
       system.tick();
 
       // Assert
       expect(errorSpy).toHaveBeenCalledExactlyOnceWith('<a-room> failed to build and was skipped.', broken, error);
-      expect(mockBuildRoom).toHaveBeenLastCalledWith(fine, system.state);
+      expect(mockBuildRoom).toHaveBeenLastCalledWith(placed(fine), system.state);
       expect(mockBuildPortal).toHaveBeenCalledWith(portal, system.state);
+    });
+
+    it('logs a room that could not be placed and does not build it', () => {
+      // Arrange
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const error = new Error('bad wall');
+      vi.mocked(mockPlaceRoom).mockImplementationOnce(() => {
+        throw error;
+      });
+      const system = makeSystem();
+      const room = makeSquareRoom();
+      system.queueRoom(room);
+
+      // Act
+      system.tick();
+
+      // Assert
+      expect(errorSpy).toHaveBeenCalledExactlyOnceWith('<a-room> failed to build and was skipped.', room, error);
+      expect(mockBuildRoom).not.toHaveBeenCalled();
     });
 
     it('lists the rooms and portals it built in room-building-complete', () => {
@@ -451,15 +462,31 @@ describe('room-building system', () => {
       const emit = vi.spyOn(system.el, 'emit');
       const [broken, fine] = [makeSquareRoom(), makeSquareRoom()];
       const portal = makePortal();
-      system.buildRoom(broken);
-      system.buildRoom(fine);
-      system.buildPortal(portal);
+      system.queueRoom(broken);
+      system.queueRoom(fine);
+      system.queuePortal(portal);
 
       // Act
       system.tick();
 
       // Assert
       expect(emit).toHaveBeenCalledExactlyOnceWith('room-building-complete', { rooms: [fine], portals: [portal] });
+    });
+
+    it('leaves a portal that could not be built out of room-building-complete', () => {
+      // Arrange
+      vi.mocked(mockBuildPortal).mockReturnValueOnce(false);
+      const system = makeSystem();
+      const emit = vi.spyOn(system.el, 'emit');
+      const [broken, fine] = [makePortal(), makePortal()];
+      system.queuePortal(broken);
+      system.queuePortal(fine);
+
+      // Act
+      system.tick();
+
+      // Assert
+      expect(emit).toHaveBeenCalledExactlyOnceWith('room-building-complete', { rooms: [], portals: [fine] });
     });
 
     it('starts the next pass clean after a build throws', () => {
@@ -469,7 +496,7 @@ describe('room-building system', () => {
         throw new Error('bad wall');
       });
       const system = makeSystem();
-      system.buildRoom(makeSquareRoom());
+      system.queueRoom(makeSquareRoom());
 
       // Act
       system.tick();
@@ -486,7 +513,7 @@ describe('room-building system', () => {
       const portal = makePortal();
 
       // Act
-      system.buildPortal(portal);
+      system.queuePortal(portal);
 
       // Assert
       expect(mockBuildPortal).toHaveBeenCalledWith(portal, system.state);
@@ -498,7 +525,7 @@ describe('room-building system', () => {
       const system = makeSystem();
 
       // Act
-      system.buildRoom(makeSquareRoom());
+      system.queueRoom(makeSquareRoom());
 
       // Assert
       expect(system.dirtyRooms.size).toBe(0);
@@ -512,80 +539,70 @@ describe('room-building system', () => {
       const system = makeSystem();
 
       // Act
-      system.buildRoom(makeSquareRoom());
-      system.buildRoom(makeSquareRoom());
+      system.queueRoom(makeSquareRoom());
+      system.queueRoom(makeSquareRoom());
 
       // Assert
       expect(globalThis.requestAnimationFrame).toHaveBeenCalledTimes(2);
     });
   });
 
-  describe('openings out of step with their portal', () => {
-    // Fakes buildRoom the way the real one treats a pair: the far opening has a problem while farFits is
-    // false, and the near one is cut only while the far one has none.
-    const fakeRoomBuilds = ({ system, near, far }: ReturnType<typeof makeLinkedPair>, farFits: () => boolean) => {
-      const { cornersOf, problemOf } = system.state;
-      vi.mocked(mockBuildRoom).mockImplementation((roomEl) => {
-        if (roomEl === far.roomEl) {
-          if (farFits()) problemOf.delete(far.openingEl);
-          else problemOf.set(far.openingEl, 'is wider than its wall');
-          return;
-        }
-        if (problemOf.has(far.openingEl)) cornersOf.delete(near.openingEl);
-        else cornersOf.set(near.openingEl, makeOpeningCorners({ x: 0, width: 1, height: 2 }));
-      });
-    };
-    const buildsOf = (roomEl: unknown) => vi.mocked(mockBuildRoom).mock.calls.filter(([built]) => built === roomEl).length;
+  describe('what a pass includes', () => {
+    const placedRooms = () => vi.mocked(mockPlaceRoom).mock.calls.map(([roomEl]) => roomEl);
+    const builtPortals = () => vi.mocked(mockBuildPortal).mock.calls.map(([portalEl]) => portalEl);
 
-    it('rebuilds a room that cut its hole before the other end found a problem', () => {
-      // Arrange
-      globalThis.requestAnimationFrame = immediateAnimationFrame();
-      const pair = makeLinkedPair();
-      fakeRoomBuilds(pair, () => false);
-
-      // Act: near builds first, so it cuts its hole before far records its problem
-      pair.system.buildPortal(pair.portal);
-
-      // Assert
-      expect(buildsOf(pair.near.roomEl)).toBe(2);
-      expect(pair.system.state.cornersOf.has(pair.near.openingEl)).toBe(false);
-    });
-
-    it('rebuilds a room left solid once the other end\'s problem is fixed', () => {
-      // Arrange
-      globalThis.requestAnimationFrame = immediateAnimationFrame();
-      const pair = makeLinkedPair();
-      let farFits = false;
-      fakeRoomBuilds(pair, () => farFits);
-      pair.system.buildPortal(pair.portal);
-      vi.mocked(mockBuildRoom).mockClear();
-      farFits = true;
-
-      // Act: only far is dirty
-      pair.system.buildRoom(pair.far.roomEl);
-
-      // Assert
-      expect(buildsOf(pair.near.roomEl)).toBe(1);
-      expect(pair.system.state.cornersOf.has(pair.near.openingEl)).toBe(true);
-    });
-
-    it('builds each room once when its openings are in step', () => {
-      // Arrange
-      globalThis.requestAnimationFrame = immediateAnimationFrame();
-      const pair = makeLinkedPair();
-      fakeRoomBuilds(pair, () => true);
-      // Far's opening already has its corners, as after an earlier build.
-      pair.system.state.cornersOf.set(pair.far.openingEl, makeOpeningCorners({ x: 0, width: 1, height: 2 }));
+    it('takes a queued portal\'s rooms, the other portals in them, and the rooms those lead to', () => {
+      // Arrange: the middle room's wall holds an opening to the near room and one to the far room
+      const system = makeSystem();
+      const [near, far] = [makeRoomWithOpening(), makeRoomWithOpening()];
+      const [toNear, toFar] = [makeOpening(), makeOpening()];
+      const middle = makeRoom([makeWall({ openings: [toNear, toFar] }), makeWall({ x: 5 }), makeWall({ z: 5 })]);
+      const queued = makePortal({ from: near.openingEl, to: toNear });
+      const other = makePortal({ from: toFar, to: far.openingEl });
+      for (const portalEl of [queued, other]) system.updatePortal(portalEl, {});
+      system.tick();
+      vi.clearAllMocks();
 
       // Act
-      pair.system.buildPortal(pair.portal);
+      system.queuePortal(queued);
+      system.tick();
 
       // Assert
-      expect(mockBuildRoom).toHaveBeenCalledTimes(2);
+      expect(placedRooms()).toEqual([near.roomEl, middle, far.roomEl]);
+      expect(builtPortals()).toEqual([queued, other]);
+    });
+
+    it('places every room before it builds any', () => {
+      // Arrange
+      const { system, portal } = makeLinkedPair();
+
+      // Act
+      system.queuePortal(portal);
+      system.tick();
+
+      // Assert
+      const lastPlaced = Math.max(...vi.mocked(mockPlaceRoom).mock.invocationCallOrder);
+      const firstBuilt = Math.min(...vi.mocked(mockBuildRoom).mock.invocationCallOrder);
+      expect(placedRooms()).toHaveLength(2);
+      expect(lastPlaced).toBeLessThan(firstBuilt);
+    });
+
+    it('takes no room for an end that is not an opening in a room', () => {
+      // Arrange
+      const system = makeSystem();
+      const portal = makePortal({ from: makeWall(), to: makeOpening() });
+
+      // Act
+      system.queuePortal(portal);
+      system.tick();
+
+      // Assert
+      expect(placedRooms()).toEqual([]);
+      expect(builtPortals()).toEqual([portal]);
     });
   });
 
-  describe('hasMoved', () => {
+  describe('noticeMove', () => {
     it('is false before the first build', () => {
       // Arrange
       const system = makeSystem();
@@ -594,7 +611,7 @@ describe('room-building system', () => {
       room.object3D.updateMatrixWorld();
 
       // Act / Assert
-      expect(system.hasMoved(room)).toBe(false);
+      expect(system.noticeMove(room)).toBe(false);
     });
 
     it('is false when the room has not moved since it was built', () => {
@@ -602,10 +619,10 @@ describe('room-building system', () => {
       globalThis.requestAnimationFrame = immediateAnimationFrame();
       const system = makeSystem();
       const room = makeSquareRoom();
-      system.buildRoom(room);
+      system.queueRoom(room);
 
       // Act / Assert
-      expect(system.hasMoved(room)).toBe(false);
+      expect(system.noticeMove(room)).toBe(false);
     });
 
     it('is true once the room has moved since it was built', () => {
@@ -613,12 +630,47 @@ describe('room-building system', () => {
       globalThis.requestAnimationFrame = immediateAnimationFrame();
       const system = makeSystem();
       const room = makeSquareRoom();
-      system.buildRoom(room);
+      system.queueRoom(room);
       room.object3D.position.x = 1;
       room.object3D.updateMatrixWorld();
 
       // Act / Assert
-      expect(system.hasMoved(room)).toBe(true);
+      expect(system.noticeMove(room)).toBe(true);
+    });
+
+    it('is true on every frame of a move and false once it ends', () => {
+      // Arrange
+      const system = makeSystem();
+      const room = makeSquareRoom();
+      system.queueRoom(room);
+      system.tick();
+
+      // Act: each frame renders the room where the last one put it, then moves and rebuilds it
+      const noticed = [1, 2, 3, 3, 3].map((x) => {
+        room.object3D.updateMatrixWorld();
+        const moved = system.noticeMove(room);
+        room.object3D.position.x = x;
+        if (moved) system.queueRoom(room);
+        system.tick();
+        return moved;
+      });
+
+      // Assert: the first frame renders the unmoved room, and the fourth the end of the move
+      expect(noticed).toEqual([false, true, true, true, false]);
+    });
+
+    it('is true once a portal that could not be built has moved', () => {
+      // Arrange
+      vi.mocked(mockBuildPortal).mockReturnValueOnce(false);
+      const system = makeSystem();
+      const portal = makePortal();
+      system.queuePortal(portal);
+      system.tick();
+      portal.object3D.position.x = 1;
+      portal.object3D.updateMatrixWorld();
+
+      // Act / Assert
+      expect(system.noticeMove(portal)).toBe(true);
     });
 
     it('measures a portal after the pass, so a wall the pass turned does not count as a move', () => {
@@ -630,8 +682,8 @@ describe('room-building system', () => {
       vi.mocked(mockBuildRoom).mockImplementationOnce(() => {
         wall.object3D.rotation.y = 1;
       });
-      system.buildPortal(portal);
-      system.buildRoom(room);
+      system.queuePortal(portal);
+      system.queueRoom(room);
       const [[pass]] = vi.mocked(globalThis.requestAnimationFrame).mock.calls as [[FrameRequestCallback]];
       pass(0);
 
@@ -639,7 +691,7 @@ describe('room-building system', () => {
       room.object3D.updateMatrixWorld(true);
 
       // Assert
-      expect(system.hasMoved(portal)).toBe(false);
+      expect(system.noticeMove(portal)).toBe(false);
     });
   });
 
@@ -658,7 +710,7 @@ describe('room-building system', () => {
       globalThis.requestAnimationFrame = immediateAnimationFrame();
       const system = makeSystem();
       const room = makeSquareRoom();
-      system.buildRoom(room);
+      system.queueRoom(room);
       const [moved, still] = wallsOf(room);
       assertDefined(moved, 'wall').object3D.position.x = 1;
 

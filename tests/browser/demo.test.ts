@@ -272,6 +272,76 @@ test('leaves the grey walls solid where a portal overlaps another or is wider th
   expect(end).toBe('stopped');
 });
 
+test.describe('the grey rooms\' doors', () => {
+  const SLIDE = 'Slide the red-floored door aside. A blue-floored one should open where it was.';
+  const SLIDE_BACK = 'Slide the red-floored door back. The blue-floored one should close.';
+  const UNLINK = 'Point the red-floored door\'s to at nothing. Its opening should close in both walls.';
+
+  // Whether the door and the portal it overlaps have their floors.
+  const greyFloors = (page: Page) => page.evaluate(() => ['tightDoor', 'overlapPortal'].map(
+    id => document.querySelector<Entity>(`#${id} a-floor`)?.getObject3D('mesh') !== undefined
+  ));
+
+  // Steps from the near grey room to the far one, at this x in the lot.
+  const crossAt = (page: Page, x: number) =>
+    walkInto(page, inLot('centerLot', [x, 1.6, 2.4]), inLot('centerLot', [x, 1.6, 4.1]));
+
+  test('open the overlapped door while the first one is slid aside', async ({ page }) => {
+    await openDemo(page);
+
+    await clickCheckAndRebuild(page, SLIDE);
+    const aside = { floors: await greyFloors(page), end: await crossAt(page, 4.3) };
+    await clickCheckAndRebuild(page, SLIDE_BACK);
+    const back = await greyFloors(page);
+
+    expect(aside).toEqual({ floors: [true, true], end: 'through' });
+    expect(back).toEqual([true, false]);
+  });
+
+  test('close when the door\'s to matches nothing', async ({ page }) => {
+    await openDemo(page);
+    // From 0.6 m in front of the near wall, and 0.6 m behind the far one, toward the doorway.
+    const wallDistances = async () => [
+      await wallDistance(page, { from: inLot('centerLot', [4, 1, 2.4]), toward: [0, 0, 1] }),
+      await wallDistance(page, { from: inLot('centerLot', [4, 1, 4.1]), toward: [0, 0, -1] })
+    ];
+
+    const before = await wallDistances();
+    await clickCheckAndRebuild(page, UNLINK);
+    const after = await wallDistances();
+
+    // While the door is open, each ray crosses the other room to its back wall.
+    expect(before).toEqual([expect.closeTo(3.1), expect.closeTo(3.1)]);
+    expect(after).toEqual([expect.closeTo(0.6), expect.closeTo(0.6)]);
+  });
+
+  test('close when the far room is removed', async ({ page }) => {
+    const pageErrors: Error[] = [];
+    page.on('pageerror', error => pageErrors.push(error));
+    await openDemo(page);
+
+    const builds = await page.evaluate(() => {
+      document.getElementById('tightFar')?.remove();
+      return window.buildCount;
+    });
+    await page.waitForFunction(before => window.buildCount > before, builds);
+
+    expect(await greyFloors(page)).toEqual([false, false]);
+    expect(await crossAt(page, 4)).toBe('stopped');
+    expect(pageErrors).toEqual([]);
+  });
+});
+
+test('stops rebuilding once the scene has loaded', async ({ page }) => {
+  await openDemo(page);
+  await nextFrames(page, 30);
+
+  const settled = await page.evaluate(() => window.buildCount);
+  await nextFrames(page, 60);
+
+  expect(await page.evaluate(() => window.buildCount)).toBe(settled);
+});
+
 test('continues the yellow floor\'s texture through its doorway', async ({ page }) => {
   await openDemo(page);
 

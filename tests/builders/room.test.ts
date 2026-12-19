@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import type { WallEl } from '../../src/types/elements';
+import type { BuildState, RoomEl, WallEl } from '../../src/types/elements';
 import { capOf, wallsOf } from '../../src/builders/helpers/structure';
-import { buildRoom } from '../../src/builders/room';
+import { buildRoom, placeRoom } from '../../src/builders/room';
 import { assertDefined } from '../../src/utils/assert';
 import { meshOf, worldCenter, worldNormals } from '../utils/meshes';
 import {
@@ -13,13 +13,21 @@ afterEach(() => vi.restoreAllMocks());
 const floorOf = (room: Parameters<typeof capOf>[0]) => assertDefined(capOf(room, 'floor'), 'floor');
 const firstWallOf = (room: Parameters<typeof wallsOf>[0]) => assertDefined(wallsOf(room)[0], 'first wall');
 
-// A square room whose first wall holds an opening for a window 1 m wide, with its sill at 0.5 m.
-const makeWindowRoom = () => {
-  const openingEl = makeOpening();
-  const portalEl = makePortal({ at: { x: 2.5 }, height: 1, floorHeight: 0.5 });
-  const room = makeRoom([makeWall({ openings: [openingEl] }), makeWall({ x: 5 }), makeWall({ x: 5, z: 5 }), makeWall({ z: 5 })]);
-  return { room, openingEl, state: makeBuildState({ links: [[openingEl, portalEl]] }) };
+// Places and builds one room, as a pass does when nothing else is queued.
+const placeAndBuild = (roomEl: RoomEl, state: BuildState) => {
+  buildRoom(placeRoom(roomEl, state), state);
 };
+
+// A square room whose first wall holds an opening for a window 1 m wide, with its sill at 0.5 m. The
+// opening at the window's other end already has its corners.
+const makeWindowRoom = () => {
+  const [openingEl, farEl] = [makeOpening(), makeOpening()];
+  const portalEl = makePortal({ from: openingEl, to: farEl, at: { x: 2.5 }, height: 1, floorHeight: 0.5 });
+  const room = makeRoom([makeWall({ openings: [openingEl] }), makeWall({ x: 5 }), makeWall({ x: 5, z: 5 }), makeWall({ z: 5 })]);
+  return { room, openingEl, farEl, state: makeBuildState({ links: [[openingEl, portalEl]], placed: [farEl] }) };
+};
+
+const triangleCount = (room: RoomEl) => assertDefined(meshOf(firstWallOf(room)).geometry.getIndex(), 'wall index').count / 3;
 
 describe('buildRoom', () => {
   describe('with implicit wall positions', () => {
@@ -28,7 +36,7 @@ describe('buildRoom', () => {
       const room = makeSquareRoom();
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       for (const wall of wallsOf(room)) {
@@ -41,7 +49,7 @@ describe('buildRoom', () => {
       const room = makeSquareRoom();
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(meshOf(floorOf(room))).toBeDefined();
@@ -52,7 +60,7 @@ describe('buildRoom', () => {
       const room = makeSquareRoom();
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(meshOf(assertDefined(capOf(room, 'ceiling'), 'ceiling'))).toBeDefined();
@@ -63,7 +71,7 @@ describe('buildRoom', () => {
       const room = makeSquareRoom();
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert: running toward -z means a quarter turn
       expect(wallsOf(room).at(-1)?.object3D.rotation.y).toBeCloseTo(Math.PI / 2);
@@ -91,7 +99,7 @@ describe('buildRoom', () => {
       const room = makeRoom(corners.map(([x, z]) => makeWall({ x, z })), { outside });
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(wallsOf(room).map(facesCenter)).toEqual(Array(corners.length).fill(inward));
@@ -104,7 +112,7 @@ describe('buildRoom', () => {
       const room = makeRoom([makeWall(), makeWall(), makeWall(), makeWall()], { width: 4, length: 6 });
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(wallsOf(room).map(wall => [wall.object3D.position.x, wall.object3D.position.z])).toEqual([[0, 0], [4, 0], [4, 6], [0, 6]]);
@@ -116,11 +124,11 @@ describe('buildRoom', () => {
       // Arrange
       const room = makeRoom([makeWall(), makeWall(), makeWall(), makeWall()], { width: 4, length: 6, outside: true });
       const corners = () => wallsOf(room).map(wall => ({ x: wall.object3D.position.x, z: wall.object3D.position.z }));
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
       const firstBuild = corners();
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(corners()).toEqual(firstBuild);
@@ -139,7 +147,7 @@ describe('buildRoom', () => {
       const room = makeRoom(walls);
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       const pos = meshOf(assertDefined(capOf(room, 'ceiling'), 'ceiling')).geometry.getAttribute('position');
@@ -154,7 +162,7 @@ describe('buildRoom', () => {
       const { room, openingEl, state } = makeWindowRoom();
 
       // Act
-      buildRoom(room, state);
+      placeAndBuild(room, state);
 
       // Assert: left bottom, left top, right bottom, right top, on the wall at z = 0
       expect(state.cornersOf.get(openingEl)?.map(corner => corner.toArray())).toEqual([
@@ -165,11 +173,11 @@ describe('buildRoom', () => {
     it('drops the corners once the opening has no portal', () => {
       // Arrange
       const { room, openingEl, state } = makeWindowRoom();
-      buildRoom(room, state);
+      placeAndBuild(room, state);
       state.portalOf.delete(openingEl);
 
       // Act
-      buildRoom(room, state);
+      placeAndBuild(room, state);
 
       // Assert
       expect(state.cornersOf.has(openingEl)).toBe(false);
@@ -180,8 +188,6 @@ describe('buildRoom', () => {
     // A square room whose first wall, 5 m long, holds the openings.
     const makeRoomWithOpenings = (openings: ReturnType<typeof makeOpening>[]) =>
       makeRoom([makeWall({ openings }), makeWall({ x: 5 }), makeWall({ x: 5, z: 5 }), makeWall({ z: 5 })]);
-    const triangleCount = (room: Parameters<typeof wallsOf>[0]) =>
-      assertDefined(meshOf(firstWallOf(room)).geometry.getIndex(), 'wall index').count / 3;
 
     it('leaves an opening wider than its wall solid and records why', () => {
       // Arrange
@@ -190,7 +196,7 @@ describe('buildRoom', () => {
       const state = makeBuildState({ links: [[openingEl, makePortal({ at: { x: 2.5 }, width: 6 })]] });
 
       // Act
-      buildRoom(room, state);
+      placeAndBuild(room, state);
 
       // Assert: a solid wall is two triangles
       expect(state.cornersOf.has(openingEl)).toBe(false);
@@ -205,7 +211,7 @@ describe('buildRoom', () => {
       const state = makeBuildState({ links: [[openingEl, makePortal({ at: { x: 2.5 }, floorHeight: 3.5 })]] });
 
       // Act
-      buildRoom(room, state);
+      placeAndBuild(room, state);
 
       // Assert
       expect(state.cornersOf.has(openingEl)).toBe(false);
@@ -222,7 +228,7 @@ describe('buildRoom', () => {
       });
 
       // Act
-      buildRoom(room, state);
+      placeAndBuild(room, state);
 
       // Assert
       expect(state.cornersOf.has(first)).toBe(true);
@@ -231,20 +237,50 @@ describe('buildRoom', () => {
       expect(state.problemOf.get(second)).toBe('overlaps an earlier opening on its wall');
     });
 
-    it('leaves an opening solid when the opening at its portal\'s other end couldn\'t be cut', () => {
+    it.each([
+      { end: 'has no corners', breakEnd: ({ state, farEl }: ReturnType<typeof makeWindowRoom>) => state.cornersOf.delete(farEl) },
+      {
+        end: 'matches nothing',
+        breakEnd: ({ state, openingEl }: ReturnType<typeof makeWindowRoom>) =>
+          state.portalOf.set(openingEl, makePortal({ from: openingEl, to: null, at: { x: 2.5 } }))
+      }
+    ])('leaves an opening that fits solid when its portal\'s other end $end', ({ breakEnd }) => {
       // Arrange
-      const [openingEl, partnerEl] = [makeOpening(), makeOpening()];
-      const room = makeRoomWithOpenings([openingEl]);
-      const state = makeBuildState({ links: [[openingEl, makePortal({ from: openingEl, to: partnerEl, at: { x: 2.5 } })]] });
-      state.problemOf.set(partnerEl, 'is wider than its wall');
+      const windowRoom = makeWindowRoom();
+      const { room, openingEl, state } = windowRoom;
+      breakEnd(windowRoom);
 
       // Act
-      buildRoom(room, state);
+      placeAndBuild(room, state);
 
       // Assert
-      expect(state.cornersOf.has(openingEl)).toBe(false);
       expect(state.problemOf.has(openingEl)).toBe(false);
       expect(triangleCount(room)).toBe(2);
+    });
+
+    it('cuts an opening when both of its portal\'s ends have corners', () => {
+      // Arrange
+      const { room, state } = makeWindowRoom();
+
+      // Act
+      placeAndBuild(room, state);
+
+      // Assert: a window splits the wall's face into more than a solid wall's two triangles
+      expect(triangleCount(room)).toBeGreaterThan(2);
+    });
+
+    it('records no corners for a room that fails partway, so no portal joins it', () => {
+      // Arrange: the last wall has lost its data
+      const { room, openingEl, state } = makeWindowRoom();
+      placeRoom(room, state);
+      vi.spyOn(assertDefined(wallsOf(room)[3], 'last wall'), 'getAttribute').mockReturnValue(null);
+
+      // Act
+      const place = () => placeRoom(room, state);
+
+      // Assert
+      expect(place).toThrow();
+      expect(state.cornersOf.has(openingEl)).toBe(false);
     });
 
     it('cuts the opening and forgets its problem once it fits', () => {
@@ -252,11 +288,11 @@ describe('buildRoom', () => {
       const openingEl = makeOpening();
       const room = makeRoomWithOpenings([openingEl]);
       const state = makeBuildState({ links: [[openingEl, makePortal({ at: { x: 2.5 }, width: 6 })]] });
-      buildRoom(room, state);
+      placeAndBuild(room, state);
       state.portalOf.set(openingEl, makePortal({ at: { x: 2.5 } }));
 
       // Act
-      buildRoom(room, state);
+      placeAndBuild(room, state);
 
       // Assert
       expect(state.cornersOf.has(openingEl)).toBe(true);
@@ -268,14 +304,14 @@ describe('buildRoom', () => {
     it('keeps the wall and floor geometry when nothing changed', () => {
       // Arrange
       const room = makeSquareRoom();
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
       const [wallGeom, floorGeom] = [meshOf(firstWallOf(room)).geometry, meshOf(floorOf(room)).geometry];
       const disposed = vi.fn();
       wallGeom.addEventListener('dispose', disposed);
       floorGeom.addEventListener('dispose', disposed);
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect([meshOf(firstWallOf(room)).geometry, meshOf(floorOf(room)).geometry]).toEqual([wallGeom, floorGeom]);
@@ -285,7 +321,7 @@ describe('buildRoom', () => {
     it('keeps the mesh and frees the old geometry when a corner moves', () => {
       // Arrange
       const room = makeSquareRoom();
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
       const [wallMesh, floorMesh] = [meshOf(firstWallOf(room)), meshOf(floorOf(room))];
       const [wallGeom, floorGeom] = [wallMesh.geometry, floorMesh.geometry];
       const disposed = vi.fn();
@@ -294,7 +330,7 @@ describe('buildRoom', () => {
 
       // Act: the second wall starts 1 m further along x, so the first wall and the floor grow
       assertDefined(wallsOf(room)[1], 'second wall').object3D.position.x += 1;
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect([meshOf(firstWallOf(room)), meshOf(floorOf(room))]).toEqual([wallMesh, floorMesh]);
@@ -306,12 +342,12 @@ describe('buildRoom', () => {
     it('rebuilds a wall whose geometry was replaced since the last build', () => {
       // Arrange
       const room = makeSquareRoom();
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
       const replaced = new THREE.BufferGeometry();
       meshOf(firstWallOf(room)).geometry = replaced;
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(meshOf(firstWallOf(room)).geometry).not.toBe(replaced);
@@ -320,13 +356,13 @@ describe('buildRoom', () => {
     it('rebuilds only the wall whose opening moved when the room moves', () => {
       // Arrange
       const { room, state } = makeWindowRoom();
-      buildRoom(room, state);
+      placeAndBuild(room, state);
       const [openingWall, plainWall] = wallsOf(room).map(wallEl => meshOf(wallEl).geometry);
 
       // Act: the portal stays put, so the opening slides along the first wall
       room.object3D.position.x += 0.5;
       room.object3D.updateMatrixWorld(true);
-      buildRoom(room, state);
+      placeAndBuild(room, state);
 
       // Assert
       const [rebuiltOpeningWall, rebuiltPlainWall] = wallsOf(room).map(wallEl => meshOf(wallEl).geometry);
@@ -337,12 +373,12 @@ describe('buildRoom', () => {
     it('applies a material the room gained since the last build to kept geometry', () => {
       // Arrange
       const room = makeSquareRoom();
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
       const material = new THREE.MeshBasicMaterial();
       room.components.material = { material };
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(meshOf(floorOf(room)).material).toBe(material);
@@ -351,11 +387,11 @@ describe('buildRoom', () => {
     it('keeps the mesh material when no material is found', () => {
       // Arrange
       const room = makeSquareRoom();
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
       const material = meshOf(firstWallOf(room)).material;
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(meshOf(firstWallOf(room)).material).toBe(material);
@@ -368,7 +404,7 @@ describe('buildRoom', () => {
       const room = makeSquareRoom({ caps: ['ceiling'] });
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(meshOf(assertDefined(capOf(room, 'ceiling'), 'ceiling'))).toBeDefined();
@@ -379,7 +415,7 @@ describe('buildRoom', () => {
       const room = makeSquareRoom({ caps: ['floor'] });
 
       // Act
-      buildRoom(room, makeBuildState());
+      placeAndBuild(room, makeBuildState());
 
       // Assert
       expect(meshOf(floorOf(room))).toBeDefined();
@@ -395,7 +431,7 @@ describe('buildRoom in a transformed room', () => {
     const { roomEl, openingEl, state } = makeTransformedRoom({ corners: SQUARE, scale: [2, 1, 2], portalAt: [4, 0, 0] });
 
     // Act
-    buildRoom(roomEl, state);
+    placeAndBuild(roomEl, state);
 
     // Assert: halfway along the wall in the room's own units
     expect(openingEl.object3D.position.x).toBeCloseTo(2);
@@ -413,7 +449,7 @@ describe('buildRoom in a transformed room', () => {
     });
 
     // Act
-    buildRoom(roomEl, state);
+    placeAndBuild(roomEl, state);
 
     // Assert: the opening's world corners are centered on the portal
     const corners = assertDefined(state.cornersOf.get(openingEl), 'opening corners');

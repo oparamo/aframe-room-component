@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three';
-import type { OpeningEdge, OpeningEdges, OpeningSize, WallSpan } from '../types/geometry';
+import type { OpeningEdge, OpeningEdges, OpeningMisfit, OpeningSize, WallSpan } from '../types/geometry';
 import { assertDefined } from '../utils/assert';
 import { makePlaneUvs } from './helpers/uvs';
 
@@ -78,19 +78,16 @@ const openingEdges = (cut: OpeningCut): OpeningEdges => ({ left: openingEdge(cut
 
 // Why an opening this wide can't go on the wall, or null when it fits. Checked before placing it,
 // which divides by the wall's length.
-const openingFitProblem = (span: WallSpan, width: number) => {
-  if (span.length < HAIR) return 'is on a wall with no length';
-  if (width + 2 * HAIR > span.length) return 'is wider than its wall';
+const openingMisfit = (span: WallSpan, width: number): OpeningMisfit | null => {
+  if (span.length < HAIR) return 'wallHasNoLength';
+  if (width + 2 * HAIR > span.length) return 'widerThanWall';
   return null;
 };
 
-// Why the placed opening can't be cut, or null when it can. An opening whose top, clamped to the wall's,
-// is less than a HAIR above its bottom at either edge would cut a hole above the wall or none at all.
-const openingHeightProblem = ({ left, right }: OpeningEdges) => {
-  const clearance = Math.min(left.topY - left.bottomY, right.topY - right.bottomY);
-  if (clearance < HAIR) return 'has no height below its wall\'s top';
-  return null;
-};
+// Whether the placed opening leaves a hole to cut. One whose top, clamped to the wall's, is less than a
+// HAIR above its bottom at either edge would cut a hole above the wall or none at all.
+const openingHasHeight = ({ left, right }: OpeningEdges) =>
+  Math.min(left.topY - left.bottomY, right.topY - right.bottomY) >= HAIR;
 
 // The opening's extent on its wall, from its lower bottom corner to its higher top one.
 const openingBounds = ({ left, right }: OpeningEdges) => ({
@@ -137,22 +134,15 @@ const wallGeometry = ({ span, holes, uvScale }: WallOptions) => {
   return geom;
 };
 
-// Every number wallGeometry reads, so equal lists build equal geometry.
-const wallInputs = ({ span, holes, uvScale }: WallOptions) => [
-  uvScale, span.length, span.gapY, span.height, span.heightGap,
-  ...holes.flatMap(({ left, right }) => [left.ptX, left.bottomY, left.topY, right.ptX, right.bottomY, right.topY])
-];
-
 export {
   isClockwise,
   openingEdges,
-  openingFitProblem,
-  openingHeightProblem,
+  openingHasHeight,
+  openingMisfit,
   openingPlacement,
   openingsOverlap,
   rectangleCorners,
   wallAngle,
   wallGeometry,
-  wallInputs,
   wallSpan
 };

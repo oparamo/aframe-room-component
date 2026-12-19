@@ -32,20 +32,17 @@ describe('room-opening', () => {
   });
 
   describe('remove', () => {
-    it('tells the building system and rebuilds the room', () => {
+    it('tells the building system the opening is gone', () => {
       // Arrange
       const removeOpening = vi.fn();
       const sceneEl = makeSceneEl({ building: { removeOpening } });
-      const rebuild = vi.fn();
       const comp = makeOpeningComp({ sceneEl });
-      Object.assign(comp.el.parentEl, { parentEl: { components: { room: { rebuild } } } });
 
       // Act
       registeredComponent('room-opening').remove.call(comp);
 
       // Assert
       expect(removeOpening).toHaveBeenCalledExactlyOnceWith(comp.el);
-      expect(rebuild).toHaveBeenCalledOnce();
     });
   });
 });

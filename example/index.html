@@ -76,7 +76,8 @@
 
       <!-- Two rooms whose facing walls hold three portals: one wider than the walls, a door, and one that
         overlaps the door. The wide one comes first, so it can't be skipped for overlapping; it and the
-        overlapping one leave the walls solid. -->
+        overlapping one leave the walls solid. The door's floor is red and the overlapping one's is blue, to
+        tell them apart. -->
       <a-room id="tightNear" position="3 0 1" width="3" length="2" height="2.4" material="color:#BDBDBD">
         <a-wall></a-wall>
         <a-wall></a-wall>
@@ -100,11 +101,11 @@
         <a-floor mixin="floorPaint"></a-floor>
       </a-room>
       <a-portal id="tightDoor" from="#tightNearDoor" to="#tightFarDoor" width="1" height="2" position="4 0 3.25">
-        <a-floor mixin="floorPaint"></a-floor>
+        <a-floor material="color:#D62828"></a-floor>
       </a-portal>
       <a-portal id="overlapPortal" from="#tightNearOverlap" to="#tightFarOverlap" width="1" height="2"
         position="4.3 0 3.25">
-        <a-floor mixin="floorPaint"></a-floor>
+        <a-floor material="color:#1976D2"></a-floor>
       </a-portal>
       <a-portal id="widePortal" from="#tightNearWide" to="#tightFarWide" width="4" height="2" position="4.5 0 3.25">
         <a-floor mixin="floorPaint"></a-floor>

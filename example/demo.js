@@ -223,8 +223,28 @@ addToggle({
 addInfo({
   lot: 'centerLot',
   position: '4.5 2.9 3.25',
-  label: 'Three portals join these grey walls. The first cuts a door; the second overlaps it and the third '
-    + 'is wider than the walls, so each logs an error and leaves the walls solid.'
+  label: 'Three portals join these grey walls. The first cuts the door with the red floor; the second overlaps '
+    + 'it and the third is wider than the walls, so each logs an error and leaves the walls solid.'
+});
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 1.4 2.4',
+  label: 'Slide the red-floored door aside. A blue-floored one should open where it was.',
+  onLabel: 'Slide the red-floored door back. The blue-floored one should close.',
+  action: (on) => {
+    const x = on ? 5.4 : 4;
+    byId('tightDoor').setAttribute('position', `${x} 0 3.25`);
+  }
+});
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 1.4 3.4',
+  label: 'Point the red-floored door\'s to at nothing. Its opening should close in both walls.',
+  onLabel: 'Point the red-floored door\'s to back at its opening. It should open again.',
+  action: (on) => {
+    const to = on ? '#noSuchOpening' : '#tightFarDoor';
+    byId('tightDoor').setAttribute('to', to);
+  }
 });
 
 // Red building, outside.

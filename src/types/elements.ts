@@ -37,7 +37,8 @@ interface ComponentDataMap extends Record<`room-${SurfaceType}`, SurfaceData> {
 interface BuildState {
   // The portal using each opening, kept current by the portal component.
   portalOf: WeakMap<OpeningEl, PortalEl>;
-  // Each opening's world-space corners as of its room's last build, for its portal to join.
+  // The world-space corners of each opening that fits its wall, as of its room's last build. A portal
+  // joins its two openings, and their walls get their holes, only when both have corners.
   cornersOf: WeakMap<OpeningEl, OpeningCorners>;
   // Why an opening couldn't be cut as of its room's last build, such as not fitting its wall.
   problemOf: WeakMap<OpeningEl, string>;
@@ -48,26 +49,29 @@ interface BuildingSystem extends System<BuildingScene> {
   dirtyPortals: Set<PortalEl>;
   dirtyRooms: Set<RoomEl>;
   state: BuildState;
-  // Rooms' and portals' world matrices, and walls' positions, as of their last build.
-  builtMatrixOf: WeakMap<Entity, Matrix4>;
+  // Each room's and portal's world matrix when its tick last looked, from its first build on.
+  seenMatrixOf: WeakMap<Entity, Matrix4>;
+  // Walls' positions as of their room's last build.
   builtPositionOf: WeakMap<WallEl, Vector3>;
   // Rooms the system hid until their first build.
   hiddenRooms: WeakSet<RoomEl>;
   tick(): void;
   hideUntilBuilt(roomEl: RoomEl): void;
-  buildRoom(roomEl: RoomEl): void;
-  buildPortal(portalEl: PortalEl): void;
-  linkPortal(portalEl: PortalEl, previous: Partial<PortalData>): void;
+  queueRoom(roomEl: RoomEl): void;
+  queuePortal(portalEl: PortalEl): void;
+  updatePortal(portalEl: PortalEl, previous: Partial<PortalData>): void;
   removeRoom(roomEl: RoomEl): void;
   removePortal(portalEl: PortalEl): void;
   removeOpening(openingEl: OpeningEl): void;
   requestBuild(): void;
   // el is a room or a portal.
-  hasMoved(el: BuildingEl): boolean;
+  noticeMove(el: BuildingEl): boolean;
   hasWallMoved(wallEl: WallEl): boolean;
   _runPass(): void;
+  _takeQueued(): { rooms: RoomEl[]; portals: PortalEl[] };
+  _portalsIn(roomEl: RoomEl): PortalEl[];
   _show(roomEl: RoomEl): void;
-  _recordBuilt(rooms: RoomEl[], portals: PortalEl[]): void;
+  _recordPlaces(rooms: RoomEl[], portals: PortalEl[]): void;
 }
 
 interface BuildingScene extends Scene {
