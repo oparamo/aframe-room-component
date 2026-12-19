@@ -89,7 +89,7 @@ An `a-floor` and `a-ceiling` must be a child of either an `a-room` or an `a-port
 
 Markup that breaks these rules doesn't stop the scene. The element is skipped and a `console.error` names it and says why: a room with too few walls, an element under the wrong parent, or a portal whose `from` or `to` matches nothing or something other than an `a-opening`.
 
-Each opening must also fit its wall. A portal wider than its wall, a window whose `floor-height` puts it at or above the top of its wall, an opening on a wall of no length, and an opening that overlaps an earlier one on the same wall in markup order are skipped the same way: the portal builds nothing and logs which end failed, and both walls stay solid. Openings can share a wall when they don't overlap, so a high window can sit above a door.
+Each opening must also fit its wall. A portal wider than its wall, a window whose `floor-height` puts it at or above the top of its wall, an opening on a wall of no length, and an opening that overlaps an earlier one on the same wall in markup order are skipped the same way: the portal builds nothing and logs which end failed, and both walls stay solid. A wall is only cut where its portal can join two openings, so a portal with a missing end also leaves its other opening's wall solid. Openings can share a wall when they don't overlap, so a high window can sit above a door.
 
 An error while building one room or portal is logged the same way, and the rest of the scene still builds.
 
@@ -148,11 +148,12 @@ A window still requires two `a-opening` elements and a connecting `a-portal`, on
 Rooms and portals rebuild their geometry when they change, with nothing to wire up:
 
 - Attributes of a room, wall, portal, floor, ceiling or sides, and `position`, `rotation` or `scale` set through `setAttribute` (as the A-Frame inspector does), rebuild right away, even while the scene is paused.
-- Movement that bypasses `setAttribute`, such as the `animation` component or code that sets `object3D` directly, is picked up on the next frame. This covers a room or portal moving, including when its parent entity moves, and a single wall moving within its room.
+- Movement that bypasses `setAttribute`, such as the `animation` component or code that sets `object3D` directly, is picked up on the next frame, and something that keeps moving is rebuilt in place every frame after that. This covers a room or portal moving, including when its parent entity moves, and a single wall moving within its room.
 - A portal added to the scene cuts its openings on the next build, and removing a portal fills them back in. Changing a portal's `from` or `to` moves its tunnel and fills in the openings it left.
+- Removing a room fills in the openings that led to it.
 - Adding or removing an `a-wall`, `a-opening`, `a-floor`, `a-ceiling` or `a-sides` rebuilds its room or portal. Removed elements free their geometry.
 
-Rebuilding a room also rebuilds the portals connected to it, and rebuilds in the same frame are batched into one pass. The pass runs in the scene's render loop, which in WebXR is the headset's frame loop, so rooms keep rebuilding in VR. This hasn't been checked on a headset yet.
+Rebuilding a room also rebuilds the portals connected to it and the rooms at their other ends, since a hole is cut only when both ends fit. Rebuilds in the same frame are batched into one pass. The pass runs in the scene's render loop, which in WebXR is the headset's frame loop, so rooms keep rebuilding in VR. This hasn't been checked on a headset yet.
 
 A room hides itself until its first build, so it never shows with missing walls. Builds never change its visibility after that, and a room with `visible="false"` stays hidden.
 
@@ -170,7 +171,7 @@ roomEl.components.room.rebuild();
 
 `portalEl.components['room-portal'].rebuild()` does the same for a portal and the rooms it cuts into.
 
-After each pass the scene emits `room-building-complete`. Its `detail.rooms` and `detail.portals` list the `a-room` and `a-portal` elements the pass built:
+After each pass the scene emits `room-building-complete`. Its `detail.rooms` and `detail.portals` list the `a-room` and `a-portal` elements the pass built, leaving out any it skipped:
 
 ```js
 sceneEl.addEventListener('room-building-complete', ({ detail }) => {

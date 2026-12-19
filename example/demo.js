@@ -226,6 +226,26 @@ addInfo({
   label: 'Three portals join these grey walls. The first cuts a door; the second overlaps it and the third '
     + 'is wider than the walls, so each logs an error and leaves the walls solid.'
 });
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 1.4 2.4',
+  label: 'Slide the grey door aside. The one it overlapped should open.',
+  onLabel: 'Slide the grey door back. The one it overlaps should close.',
+  action: (on) => {
+    const x = on ? 5.4 : 4;
+    byId('tightDoor').setAttribute('position', `${x} 0 3.25`);
+  }
+});
+addToggle({
+  lot: 'centerLot',
+  position: '2.5 1.4 3.4',
+  label: 'Point the grey door\'s to at nothing. Both walls should close.',
+  onLabel: 'Point the grey door\'s to back at its opening',
+  action: (on) => {
+    const to = on ? '#noSuchOpening' : '#tightFarDoor';
+    byId('tightDoor').setAttribute('to', to);
+  }
+});
 
 // Red building, outside.
 addInfo({

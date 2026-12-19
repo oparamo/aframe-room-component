@@ -27,4 +27,7 @@ interface WallSpan {
 interface OpeningEdge { ptX: number; bottomY: number; topY: number }
 interface OpeningEdges { left: OpeningEdge; right: OpeningEdge }
 
-export type { OpeningCorners, OpeningEdge, OpeningEdges, OpeningSize, SurfaceType, WallSpan };
+// Why an opening can't go on its wall at all.
+type OpeningMisfit = 'wallHasNoLength' | 'widerThanWall';
+
+export type { OpeningCorners, OpeningEdge, OpeningEdges, OpeningMisfit, OpeningSize, SurfaceType, WallSpan };

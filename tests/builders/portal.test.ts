@@ -114,8 +114,8 @@ describe('buildPortal', () => {
   });
 
   it('logs only the end whose opening its room couldn\'t cut', () => {
-    // Arrange: neither end has corners, since both rooms left their walls solid
-    const { portal, state, from } = makeBuiltPortal({ recorded: { from: false, to: false } });
+    // Arrange: the to opening fits its own wall, so it has corners
+    const { portal, state, from } = makeBuiltPortal({ recorded: { from: false, to: true } });
     portal.id = 'my-portal';
     state.problemOf.set(from, 'is wider than its wall');
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -21,8 +21,8 @@ describe('room-portal', () => {
     it('logs a markup error inside an a-opening and never links or queues', () => {
       // Arrange
       const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const [linkPortal, buildPortal] = [vi.fn(), vi.fn()];
-      const sceneEl = makeSceneEl({ building: { linkPortal, buildPortal } });
+      const [updatePortal, queuePortal] = [vi.fn(), vi.fn()];
+      const sceneEl = makeSceneEl({ building: { updatePortal, queuePortal } });
       const comp = makePortalComp({ parentTag: 'a-opening', sceneEl });
       registeredComponent('room-portal').init.call(comp);
 
@@ -32,8 +32,8 @@ describe('room-portal', () => {
 
       // Assert
       expect(errorSpy).toHaveBeenCalledExactlyOnceWith('<a-portal> can\'t be a child of an <a-opening>; it was skipped.', comp.el);
-      expect(linkPortal).not.toHaveBeenCalled();
-      expect(buildPortal).not.toHaveBeenCalled();
+      expect(updatePortal).not.toHaveBeenCalled();
+      expect(queuePortal).not.toHaveBeenCalled();
     });
 
     it('registers componentchanged listener', () => {
@@ -49,10 +49,10 @@ describe('room-portal', () => {
   });
 
   describe('componentchanged listener', () => {
-    it('calls buildPortal when a transform prop changes', () => {
+    it('calls queuePortal when a transform prop changes', () => {
       // Arrange
-      const buildPortal = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildPortal } });
+      const queuePortal = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queuePortal } });
       const comp = makePortalComp({ sceneEl });
       registeredComponent('room-portal').init.call(comp);
 
@@ -60,13 +60,13 @@ describe('room-portal', () => {
       fireComponentChanged(comp.el, 'position');
 
       // Assert
-      expect(buildPortal).toHaveBeenCalledWith(comp.el);
+      expect(queuePortal).toHaveBeenCalledWith(comp.el);
     });
 
-    it('does not call buildPortal when a non-transform prop changes', () => {
+    it('does not call queuePortal when a non-transform prop changes', () => {
       // Arrange
-      const buildPortal = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildPortal } });
+      const queuePortal = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queuePortal } });
       const comp = makePortalComp({ sceneEl });
       registeredComponent('room-portal').init.call(comp);
 
@@ -74,7 +74,7 @@ describe('room-portal', () => {
       fireComponentChanged(comp.el, 'color');
 
       // Assert
-      expect(buildPortal).not.toHaveBeenCalled();
+      expect(queuePortal).not.toHaveBeenCalled();
     });
   });
 
@@ -84,8 +84,8 @@ describe('room-portal', () => {
       { removed: 'shadow', builds: 0 }
     ])('queues the portal $builds times when $removed is removed', ({ removed, builds }) => {
       // Arrange
-      const buildPortal = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildPortal } });
+      const queuePortal = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queuePortal } });
       const comp = makePortalComp({ sceneEl });
       registeredComponent('room-portal').init.call(comp);
 
@@ -93,17 +93,15 @@ describe('room-portal', () => {
       fireComponentRemoved(comp.el, removed);
 
       // Assert
-      expect(buildPortal).toHaveBeenCalledTimes(builds);
+      expect(queuePortal).toHaveBeenCalledTimes(builds);
     });
   });
 
   describe('update', () => {
-    it('links the portal to its openings, then queues it', () => {
+    it('tells the building system what changed', () => {
       // Arrange
-      const calls: string[] = [];
-      const linkPortal = vi.fn(() => calls.push('link'));
-      const buildPortal = vi.fn(() => calls.push('build'));
-      const sceneEl = makeSceneEl({ building: { linkPortal, buildPortal } });
+      const updatePortal = vi.fn();
+      const sceneEl = makeSceneEl({ building: { updatePortal } });
       const comp = makePortalComp({ sceneEl });
       const oldData = { from: null };
 
@@ -111,17 +109,15 @@ describe('room-portal', () => {
       registeredComponent('room-portal').update.call(comp, oldData);
 
       // Assert
-      expect(linkPortal).toHaveBeenCalledWith(comp.el, oldData);
-      expect(buildPortal).toHaveBeenCalledWith(comp.el);
-      expect(calls).toEqual(['link', 'build']);
+      expect(updatePortal).toHaveBeenCalledExactlyOnceWith(comp.el, oldData);
     });
   });
 
   describe('rebuild', () => {
     it('queues the portal with the building system', () => {
       // Arrange
-      const buildPortal = vi.fn();
-      const sceneEl = makeSceneEl({ building: { buildPortal } });
+      const queuePortal = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queuePortal } });
       const comp = makePortalComp({ data: {}, sceneEl });
       registeredComponent('room-portal').init.call(comp);
 
@@ -129,7 +125,7 @@ describe('room-portal', () => {
       comp.rebuild();
 
       // Assert
-      expect(buildPortal).toHaveBeenCalledExactlyOnceWith(comp.el);
+      expect(queuePortal).toHaveBeenCalledExactlyOnceWith(comp.el);
     });
   });
 
@@ -139,17 +135,17 @@ describe('room-portal', () => {
       { moved: false, rebuilds: 0 }
     ])('rebuilds $rebuilds times when the system says moved=$moved', ({ moved, rebuilds }) => {
       // Arrange
-      const buildPortal = vi.fn();
-      const hasMoved = vi.fn(() => moved);
-      const sceneEl = makeSceneEl({ building: { buildPortal, hasMoved } });
+      const queuePortal = vi.fn();
+      const noticeMove = vi.fn(() => moved);
+      const sceneEl = makeSceneEl({ building: { queuePortal, noticeMove } });
       const comp = makePortalComp({ data: {}, sceneEl });
 
       // Act
       comp.tick();
 
       // Assert
-      expect(hasMoved).toHaveBeenCalledWith(comp.el);
-      expect(buildPortal).toHaveBeenCalledTimes(rebuilds);
+      expect(noticeMove).toHaveBeenCalledWith(comp.el);
+      expect(queuePortal).toHaveBeenCalledTimes(rebuilds);
     });
   });
 
