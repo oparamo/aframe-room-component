@@ -273,9 +273,9 @@ test('leaves the grey walls solid where a portal overlaps another or is wider th
 });
 
 test.describe('the grey rooms\' doors', () => {
-  const SLIDE = 'Slide the grey door aside. The one it overlapped should open.';
-  const SLIDE_BACK = 'Slide the grey door back. The one it overlaps should close.';
-  const UNLINK = 'Point the grey door\'s to at nothing. Both walls should close.';
+  const SLIDE = 'Slide the red-floored door aside. A blue-floored one should open where it was.';
+  const SLIDE_BACK = 'Slide the red-floored door back. The blue-floored one should close.';
+  const UNLINK = 'Point the red-floored door\'s to at nothing. Its opening should close in both walls.';
 
   // Whether the door and the portal it overlaps have their floors.
   const greyFloors = (page: Page) => page.evaluate(() => ['tightDoor', 'overlapPortal'].map(
