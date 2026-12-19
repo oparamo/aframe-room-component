@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fireComponentChanged, fireComponentRemoved, makeRoomComp, makeSceneEl, makeWallChild, registeredComponent } from '../utils/mocks';
+import { fireComponentChanged, makeRoomComp, makeSceneEl, makeWallChild, registeredComponent, setMaterial } from '../utils/mocks';
 import '../../src/components/room';
 
 afterEach(() => vi.restoreAllMocks());
@@ -44,21 +44,10 @@ describe('room', () => {
       // Assert
       expect(warnSpy).toHaveBeenCalledExactlyOnceWith('<a-room> has WIDTH and LENGTH, so the position of this wall is ignored.', positioned);
     });
-
-    it('registers componentchanged listener', () => {
-      // Arrange
-      const comp = makeRoomComp({ data: {} });
-
-      // Act
-      registeredComponent('room').init.call(comp);
-
-      // Assert
-      expect(comp.el._listeners.componentchanged).toBeDefined();
-    });
   });
 
-  describe('componentchanged listener', () => {
-    it('calls queueRoom when a transform prop changes', () => {
+  describe('listeners', () => {
+    it('queue the room when it moves', () => {
       // Arrange
       const queueRoom = vi.fn();
       const sceneEl = makeSceneEl({ building: { queueRoom } });
@@ -72,7 +61,7 @@ describe('room', () => {
       expect(queueRoom).toHaveBeenCalledWith(comp.el);
     });
 
-    it('does not call queueRoom when a non-transform prop changes', () => {
+    it('queue the room when its material is swapped', () => {
       // Arrange
       const queueRoom = vi.fn();
       const sceneEl = makeSceneEl({ building: { queueRoom } });
@@ -80,29 +69,26 @@ describe('room', () => {
       registeredComponent('room').init.call(comp);
 
       // Act
-      fireComponentChanged(comp.el, 'color');
+      setMaterial(comp.el, new THREE.MeshBasicMaterial());
+
+      // Assert
+      expect(queueRoom).toHaveBeenCalledExactlyOnceWith(comp.el);
+    });
+
+    it('stop once the room is removed', () => {
+      // Arrange
+      const queueRoom = vi.fn();
+      const sceneEl = makeSceneEl({ building: { queueRoom } });
+      const comp = makeRoomComp({ data: {}, sceneEl });
+      registeredComponent('room').init.call(comp);
+      registeredComponent('room').remove.call(comp);
+
+      // Act
+      fireComponentChanged(comp.el, 'position');
+      setMaterial(comp.el, new THREE.MeshBasicMaterial());
 
       // Assert
       expect(queueRoom).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('componentremoved listener', () => {
-    it.each([
-      { removed: 'material', builds: 1 },
-      { removed: 'shadow', builds: 0 }
-    ])('queues the room $builds times when $removed is removed', ({ removed, builds }) => {
-      // Arrange
-      const queueRoom = vi.fn();
-      const sceneEl = makeSceneEl({ building: { queueRoom } });
-      const comp = makeRoomComp({ data: {}, sceneEl });
-      registeredComponent('room').init.call(comp);
-
-      // Act
-      fireComponentRemoved(comp.el, removed);
-
-      // Assert
-      expect(queueRoom).toHaveBeenCalledTimes(builds);
     });
   });
 
@@ -159,20 +145,6 @@ describe('room', () => {
   });
 
   describe('remove', () => {
-    it('removes its listeners', () => {
-      // Arrange
-      const comp = makeRoomComp({ data: {} });
-      registeredComponent('room').init.call(comp);
-      const removeSpy = vi.spyOn(comp.el, 'removeEventListener');
-
-      // Act
-      registeredComponent('room').remove.call(comp);
-
-      // Assert
-      expect(removeSpy).toHaveBeenCalledWith('componentchanged', comp._onTransformChanged);
-      expect(removeSpy).toHaveBeenCalledWith('componentremoved', comp._onMaterialRemoved);
-    });
-
     it('tells the building system the room is gone', () => {
       // Arrange
       const removeRoom = vi.fn();

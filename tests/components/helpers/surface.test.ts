@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Mesh } from 'three';
 import { surfaceComponent, type SurfaceComponent } from '../../../src/components/helpers/surface';
-import { fireComponentRemoved, makeEl } from '../../utils/mocks';
+import { makeEl, setMaterial } from '../../utils/mocks';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -11,7 +11,7 @@ const definition = surfaceComponent('a-room', 'a-portal');
 const makeFloor = ({ parentTag = 'a-room' } = {}) => {
   const rebuild = vi.fn();
   const el = makeEl({ tag: 'a-floor', parentTag, parentComponents: { room: { rebuild } } });
-  const comp = { el, data: { uvScale: 1 }, _onMaterialRemoved: () => {} } satisfies SurfaceComponent;
+  const comp = { el, data: { uvScale: 1 }, _stopListening: [] } satisfies SurfaceComponent;
   return { comp, rebuild };
 };
 
@@ -57,37 +57,36 @@ describe('surfaceComponent', () => {
     });
   });
 
-  describe('componentremoved listener', () => {
-    it.each([
-      { removed: 'material', rebuilds: 1 },
-      { removed: 'shadow', rebuilds: 0 }
-    ])('rebuilds its parent $rebuilds times when $removed is removed', ({ removed, rebuilds }) => {
+  describe('listeners', () => {
+    it('rebuild its parent when its material is swapped', () => {
       // Arrange
       const { comp, rebuild } = makeFloor();
+      setMaterial(comp.el, new THREE.MeshBasicMaterial());
       definition.init?.call(comp);
 
       // Act
-      fireComponentRemoved(comp.el, removed);
+      setMaterial(comp.el);
 
       // Assert
-      expect(rebuild).toHaveBeenCalledTimes(rebuilds);
+      expect(rebuild).toHaveBeenCalledOnce();
+    });
+
+    it('stop once it is removed', () => {
+      // Arrange
+      const { comp, rebuild } = makeFloor();
+      definition.init?.call(comp);
+      definition.remove?.call(comp);
+      rebuild.mockClear();
+
+      // Act
+      setMaterial(comp.el, new THREE.MeshBasicMaterial());
+
+      // Assert
+      expect(rebuild).not.toHaveBeenCalled();
     });
   });
 
   describe('remove', () => {
-    it('removes its componentremoved listener', () => {
-      // Arrange
-      const { comp } = makeFloor();
-      definition.init?.call(comp);
-      const removeSpy = vi.spyOn(comp.el, 'removeEventListener');
-
-      // Act
-      definition.remove?.call(comp);
-
-      // Assert
-      expect(removeSpy).toHaveBeenCalledWith('componentremoved', comp._onMaterialRemoved);
-    });
-
     it('frees its mesh and rebuilds its parent', () => {
       // Arrange
       const { comp, rebuild } = makeFloor();

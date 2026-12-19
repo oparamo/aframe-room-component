@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fireComponentChanged, fireComponentRemoved, makeSceneEl, makeWallComp, registeredComponent } from '../utils/mocks';
+import { fireComponentChanged, makeSceneEl, makeWallComp, registeredComponent, setMaterial } from '../utils/mocks';
 import '../../src/components/wall';
 
 afterEach(() => vi.restoreAllMocks());
@@ -41,8 +41,8 @@ describe('room-wall', () => {
     });
   });
 
-  describe('componentchanged listener', () => {
-    it('rebuilds its room when the position changes', () => {
+  describe('listeners', () => {
+    it('rebuild its room when the wall moves', () => {
       // Arrange
       const rebuild = vi.fn();
       const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
@@ -55,35 +55,33 @@ describe('room-wall', () => {
       expect(rebuild).toHaveBeenCalledOnce();
     });
 
-    it('does not rebuild when the material changes', () => {
+    it('rebuild its room when its material is swapped', () => {
       // Arrange
       const rebuild = vi.fn();
       const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
       registeredComponent('room-wall').init.call(comp);
 
       // Act
-      fireComponentChanged(comp.el, 'material');
+      setMaterial(comp.el, new THREE.MeshBasicMaterial());
+
+      // Assert
+      expect(rebuild).toHaveBeenCalledOnce();
+    });
+
+    it('stop once the wall is removed', () => {
+      // Arrange
+      const rebuild = vi.fn();
+      const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
+      registeredComponent('room-wall').init.call(comp);
+      registeredComponent('room-wall').remove.call(comp);
+      rebuild.mockClear();
+
+      // Act
+      fireComponentChanged(comp.el, 'position');
+      setMaterial(comp.el, new THREE.MeshBasicMaterial());
 
       // Assert
       expect(rebuild).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('componentremoved listener', () => {
-    it.each([
-      { removed: 'material', rebuilds: 1 },
-      { removed: 'shadow', rebuilds: 0 }
-    ])('rebuilds its room $rebuilds times when $removed is removed', ({ removed, rebuilds }) => {
-      // Arrange
-      const rebuild = vi.fn();
-      const comp = makeWallComp({ parentComponents: { room: { rebuild } } });
-      registeredComponent('room-wall').init.call(comp);
-
-      // Act
-      fireComponentRemoved(comp.el, removed);
-
-      // Assert
-      expect(rebuild).toHaveBeenCalledTimes(rebuilds);
     });
   });
 
@@ -108,20 +106,6 @@ describe('room-wall', () => {
   });
 
   describe('remove', () => {
-    it('removes its listeners', () => {
-      // Arrange
-      const comp = makeWallComp();
-      registeredComponent('room-wall').init.call(comp);
-      const removeSpy = vi.spyOn(comp.el, 'removeEventListener');
-
-      // Act
-      registeredComponent('room-wall').remove.call(comp);
-
-      // Assert
-      expect(removeSpy).toHaveBeenCalledWith('componentchanged', comp._onTransformChanged);
-      expect(removeSpy).toHaveBeenCalledWith('componentremoved', comp._onMaterialRemoved);
-    });
-
     it('frees its mesh and rebuilds its room', () => {
       // Arrange
       const rebuild = vi.fn();
